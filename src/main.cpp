@@ -31,6 +31,9 @@ constexpr float FREQ_MHZ = 917.0, WIDTH_KHZ = 500.0;
 constexpr uint8_t SYNC_WORD = 0x6D;                  // not Meshtastic 0x2B, MeshCore 0x12 or LoRaWAN 0x34
 constexpr int CHIP_DBM = 5;                          // the amplifier may add about 11 dB on V4.3 boards
 constexpr float BUSY_DBM = -85;                      // anything louder than this means wait
+// MeshCore's US/Canada settings, for listening only. Nothing is ever sent here.
+constexpr float MESH_MHZ = 910.525, MESH_KHZ = 62.5;
+constexpr uint8_t MESH_SF = 7, MESH_SYNC = 0x12;
 constexpr uint8_t OLED_ADDR = 0x3C;
 constexpr uint32_t CHECK_S = 300, CALL_S = 30;       // timer wake-ups: content / needs you
 
@@ -120,7 +123,8 @@ static void radioSleep() {
 
 static SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
 static volatile bool radioEvent = false;
-static bool radioUp = false;
+static bool radioUp = false, radioMesh = false;      // radioMesh: tuned to MeshCore, receive only
+static uint8_t wait[PACKET]; static bool waiting = false;  // a packet for another Pebblekin, held until the channel is clear
 static void IRAM_ATTR onRadio() { radioEvent = true; }
 
 static void radioStart() {
@@ -131,7 +135,10 @@ static void radioStart() {
   pinMode(FEM_PA, OUTPUT); digitalWrite(FEM_PA, LOW);        // V4.2: amplifier bypassed, plenty for this
   delay(2);
   SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, -1);
-  int e = radio.begin(FREQ_MHZ, WIDTH_KHZ, 10, 5, SYNC_WORD, CHIP_DBM, 12, 1.8, false);
+  waiting = false; radioMesh = game.meshOn();
+  int e = radioMesh ? radio.begin(MESH_MHZ, MESH_KHZ, MESH_SF, 5, MESH_SYNC, -9, 32, 1.8, false)
+                    : radio.begin(FREQ_MHZ, WIDTH_KHZ, 10, 5, SYNC_WORD, CHIP_DBM, 12, 1.8, false);
+  if (e == RADIOLIB_ERR_NONE && radioMesh) e = radio.setRxBoostedGainMode(true);
   if (e == RADIOLIB_ERR_NONE) e = radio.setDio2AsRfSwitch(true);
   if (e == RADIOLIB_ERR_NONE) { radio.setPacketReceivedAction(onRadio); radioEvent = false; e = radio.startReceive(); }
   if (e != RADIOLIB_ERR_NONE) { game.radioOk = false; Serial.printf("radio error %d\n", e); }
@@ -142,7 +149,7 @@ static void radioStop() {
   digitalWrite(LORA_NSS, HIGH); digitalWrite(FEM_RX_TX, LOW);
   digitalWrite(FEM_ENABLE, LOW); digitalWrite(FEM_POWER, LOW);
   gpio_hold_en((gpio_num_t)LORA_NSS); gpio_hold_en((gpio_num_t)FEM_POWER); gpio_hold_en((gpio_num_t)FEM_ENABLE);
-  radioUp = false;
+  radioUp = waiting = false;
 }
 // Listen first: several quick looks at the channel, so short gaps are not mistaken for silence.
 static bool channelClear() {
@@ -150,9 +157,23 @@ static bool channelClear() {
   return !radioEvent;
 }
 
+// Hearing MeshCore: read, look, forget. There is no way to send from here.
+static void meshWork() {
+  if (!radioEvent) return;
+  radioEvent = false;
+  static uint8_t m[256];
+  size_t n = radio.getPacketLength();
+  if (n && n < sizeof m && radio.readData(m, n) == RADIOLIB_ERR_NONE) game.gotMesh(m, n);
+  memset(m, 0, sizeof m);
+  radio.startReceive();
+}
+
 static void radioWork() {
-  if (game.radioOn() != radioUp) { if (radioUp) radioStop(); else radioStart(); }
+  bool want = game.radioOn() || game.meshOn();
+  if (radioUp && (!want || radioMesh != game.meshOn())) radioStop();
+  if (want && !radioUp) radioStart();
   if (!radioUp || !game.radioOk) return;
+  if (radioMesh) { meshWork(); return; }
   uint8_t p[PACKET];
   if (radioEvent) {
     radioEvent = false;
@@ -160,7 +181,7 @@ static void radioWork() {
     if (e == RADIOLIB_ERR_NONE) game.gotPacket(p, n, (int)radio.getRSSI());
     radio.startReceive();
   }
-  static uint8_t wait[PACKET]; static bool waiting = false; static uint32_t since = 0, nextTry = 0;
+  static uint32_t since = 0, nextTry = 0;
   if (game.takePacket(p)) { memcpy(wait, p, PACKET); waiting = true; since = nextTry = millis(); }
   if (waiting && millis() - since > 2000) waiting = false;  // never clear: drop it, the game will try again
   if (waiting && (int32_t)(millis() - nextTry) >= 0) {
@@ -314,7 +335,7 @@ void loop() {
     game.frame(now - lastFrame, down && !swallow); lastFrame = now;
     game.render(); oledPush(false);
   }
-  if (screenOn) radioWork();
+  if (screenOn || radioUp || game.meshOn()) radioWork();  // mesh listening goes on in the dark
   if (!game.busy() && game.screen != SC_TITLE && game.screen != SC_CLOCK && game.takeDirty()) { keep(); saveFlash(); }
   if (!game.busy()) saveExtras();
   serialWork();
@@ -331,6 +352,7 @@ void loop() {
     static uint32_t lastCheck = 0;
     if (screenOn || now - lastCheck > 2000) {
       lastCheck = now;
+      if (game.meshOn() && game.radioOk) { if (screenOn) oledOff(); return; }
       if (!usbHost()) deepSleep();
       if (screenOn) { if (game.screen != SC_TITLE && game.screen != SC_CLOCK) game.goHome(); oledOff(); }
     }

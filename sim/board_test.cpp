@@ -56,5 +56,17 @@ int main() {
   board.in = std::string(5000, 'x') + "\nhello\n"; spin(100); CHECK(board.out.find("Commands:") != std::string::npos);
   game.prof.bright = 2; press(80); spin(200); CHECK(board.oled && board.contrast == 0x10);
   CHECK(board.radioStarts == 0); game.openMeet(); spin(500); CHECK(board.radioStarts == 1 && radioUp); game.goHome(); spin(100); CHECK(!radioUp);
+  // MeshCore: tuned to its channel, hears messages with the screen dark, and never transmits
+  board.ms += 6 * 3600000; spin(1500);                // loop() keeps its own clock, which a real power loss would have reset
+  board.usb = false; board.sent = 0; game.s.loot = game.s.meshN = game.s.meshRest = 0; game.s.toys = 0; game.s.asleep = 0; game.s.clockMin = 600; game.s.hunger = game.s.mood = 4; game.s.sick = game.s.mess = 0;
+  auto mesh = [](uint8_t id, uint8_t head) { board.air.assign(40, id); board.air[0] = head; board.air[1] = 0; if (board.heard) board.heard(); };
+  game.openMeet(); spin(200); waiting = true; game.goHome(); game.startListen(); spin(300); CHECK(radioUp && radioMesh && !waiting); int before = board.sent;
+  CHECK(board.mhz > 910.52f && board.mhz < 910.53f && board.khz == 62.5f && board.sf == 7 && board.sync == 0x12);
+  mesh(1, 4 << 2 | 1); spin(100); CHECK(!game.heardN); CHECK(spin(40000)); CHECK(!board.oled && game.meshOn() && radioUp);   // dark, still awake
+  mesh(2, 5 << 2 | 1); spin(100); CHECK(game.heardN == 1 && game.s.meshN == 1 && game.s.loot); board.blinks = 0; spin(31000); CHECK(board.blinks >= 2 && !board.oled);
+  press(80); CHECK(board.oled && game.meshOn()); spin(12000); CHECK(!game.s.loot && game.screen == SC_LISTEN);
+  for (int i = 0; i < 40; i++) { mesh(3 + i, (i % 2 ? 2 : 5) << 2 | 1); spin(500); } CHECK(game.s.meshN == 1 && game.heardN == 41); CHECK(board.sent == before);
+  bool awake = true; int m = 0; for (; m < 200 && awake; m++) awake = spin(60000); printf("mesh listening stops after %d minutes, %d packets sent\n", m, board.sent - before); CHECK(!awake && m > 110 && m < 130 && !radioUp && board.sent == before);
+  start(ESP_SLEEP_WAKEUP_EXT0); game.startListen(); spin(200); game.goHome(); spin(100); CHECK(!radioUp); game.openMeet(); spin(4000); CHECK(board.mhz == 917.0f && board.sync == 0x6D && board.sent > before);
   printf("board: %s\n", fails ? "FAILED" : "ok"); return fails != 0;
 }

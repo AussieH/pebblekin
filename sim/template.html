@@ -18,9 +18,9 @@ textarea{font:12px/1.4 monospace;width:min(60ch,90vw);height:9em;padding:8px;bor
 #box{display:flex;flex-direction:column;gap:8px;align-items:center}#box[hidden]{display:none}
 </style></head><body>
 <div id="boards"></div>
-<div class="bar"><label>Time speed <select id="sp"><option value="1">Real time</option><option value="60">1 minute a second</option><option value="600">10 minutes a second</option></select></label><button id="two">Add a second pet</button><button id="backup">Backup code</button><button id="reset">Start over</button></div>
+<div class="bar"><label>Time speed <select id="sp"><option value="1">Real time</option><option value="60">1 minute a second</option><option value="600">10 minutes a second</option></select></label><button id="two">Add a second pet</button><button id="mesh">Pretend mesh message</button><button id="backup">Backup code</button><button id="reset">Start over</button></div>
 <div id="box" hidden><p id="say" role="status"></p><textarea id="code" aria-label="Backup code" spellcheck="false"></textarea><div class="bar"><button id="load">Load this code</button><button id="shut">Close</button></div></div>
-<p>Tap a button to move, hold to choose. Space works the first pet, Enter the second. To let two pets meet, choose Meet on both. Time only passes while this page is open.</p>
+<p>Tap a button to move, hold to choose. Space works the first pet, Enter the second. To let two pets meet, choose Meet on both. To try mesh gifts, choose Meet > Mesh gifts, then use the pretend message button. Time only passes while this page is open.</p>
 <script>
 const B="@WASM@";
 const $=i=>document.getElementById(i),pets=[],KEYS=['pebblekin','pebblekin2'];
@@ -48,6 +48,7 @@ onkeydown=e=>{const p=keyPet(e);if(p){e.preventDefault();if(!e.repeat)p.set(true
 onkeyup=e=>{const p=keyPet(e);if(p){e.preventDefault();p.set(false)}};
 onblur=()=>pets.forEach(p=>p.set(false));
 $('two').onclick=addPet;
+$('mesh').onclick=()=>pets.forEach(p=>{if(p.g.listening())p.g.mesh(seed())});
 const myCode=()=>{const p=pets[0],g=p.g,n=g.exportCode();return new TextDecoder().decode(p.mem().slice(g.codeBuf(),g.codeBuf()+n))};
 $('backup').onclick=()=>{const on=pets[0].g.started();$('box').hidden=false;$('code').value=on?myCode():'';$('say').textContent=on?'This is the first pet, with its album and trophies. Copy it somewhere safe, or paste another code over it and load that.':'Paste a code to load it. To make one, set the clock on the first pet first.';$('code').focus();$('code').select()};
 $('load').onclick=()=>{const c=$('code').value.trim(),p=pets[0],old=p.g.started()?myCode():'',b=new TextEncoder().encode(c.slice(0,630));p.mem().set([...b,0],p.g.codeBuf());

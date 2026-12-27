@@ -18,6 +18,10 @@ API(packet) uint8_t* packet() { return pkt; }
 API(send) int send() { return g.takePacket(pkt); }
 API(receive) void receive(int rssi) { g.gotPacket(pkt, PACKET, rssi); }
 API(packetSize) int packetSize() { return PACKET; }
+API(listening) int listening() { return g.meshOn(); }
+API(mesh) void mesh(uint32_t n) {                     // a made-up channel message, for trying it out
+  uint8_t m[21] = {5 << 2 | 1, 0, 0x11}; memcpy(m + 5, &n, 4); g.gotMesh(m, sizeof m);
+}
 static Album book;
 API(albumBuf) uint8_t* albumBuf() { return (uint8_t*)&book; }
 API(albumSize) int albumSize() { return sizeof book; }

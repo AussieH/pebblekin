@@ -36,7 +36,8 @@ struct Save {
   uint8_t nature, place, loot, trips, toys, snacks;   // toys: one bit each
   uint8_t eggHeld, eggCoat, eggNature, eggPower;      // from a friend, hatches as the next pet
   uint32_t name;                                      // six symbols of five bits, 0 = unnamed
-  uint8_t month, day, spare[2];
+  uint8_t month, day;
+  uint8_t meshN, meshRest;                            // mesh gifts today, minutes until the next (were spare zero bytes)
   uint32_t crc;
 };
 
@@ -62,7 +63,7 @@ enum Trophy : uint8_t { TR_HATCH, TR_WIN, TR_WINS10, TR_STREAK, TR_BOSS, TR_FRIE
 enum Screen : uint8_t {
   SC_TITLE, SC_CLOCK, SC_HOME, SC_FEED, SC_STATUS, SC_SET, SC_CONFIRM,
   SC_ACT, SC_PLAY, SC_TRAIN, SC_BATTLE, SC_END, SC_RADIO, SC_MEET, SC_PICK, SC_DARE, SC_DUEL, SC_ALBUM, SC_TRIP, SC_RECALL,
-  SC_BOOK, SC_FRIENDS, SC_TROPHY, SC_LOOK, SC_SCREEN, SC_BACKUP, SC_GIFT, SC_NAME
+  SC_BOOK, SC_FRIENDS, SC_TROPHY, SC_LOOK, SC_SCREEN, SC_BACKUP, SC_GIFT, SC_NAME, SC_LISTEN
 };
 enum Act : uint8_t { AC_EAT, AC_TREAT, AC_CLEAN, AC_CURE, AC_HAPPY, AC_NOTE, AC_HATCH, AC_EVOLVE, AC_MEET, AC_LOOT, AC_NEST, AC_PRIZE, AC_GIFT };
 
@@ -72,6 +73,9 @@ enum Talk : uint8_t { TK_HERE = 1, TK_HELLO, TK_WAVE, TK_DARE, TK_YES, TK_NO, TK
 enum Dare : uint8_t { DARE_BATTLE, DARE_EGG, DARE_TEAM };
 struct Peer { uint32_t id; uint32_t age; uint8_t species, power; int8_t rssi; uint8_t coat, nature; uint32_t name; };
 constexpr int MAX_PEERS = 4;
+
+// Gifts from passing MeshCore messages: at most this many a day, this many minutes apart.
+constexpr uint8_t MESH_GIFTS = 8, MESH_REST = 10, MESH_LISTEN = 120;
 
 enum Coat : uint8_t { CT_PLAIN, CT_SPOTS, CT_STRIPES, CT_BANDS, CT_SPECKLES, CT_SADDLE, CT_CHEVRONS, CT_SOCKS, CT_PATCHES, CT_SHADOW, CT_FROST, CT_BLOOM, CT_SUNNY, CT_EMBER, COAT_COUNT };  // at most 16
 extern const char* const COAT_NAMES[COAT_COUNT];
@@ -119,6 +123,9 @@ class Game {
   bool radioOn() const { return meeting; }
   bool takePacket(uint8_t* out);                      // true if there is something to send now
   void gotPacket(const uint8_t* in, int len, int rssi);
+  // MeshCore, receive only: while this is true radioOn() is false, so takePacket() has nothing to send
+  bool meshOn() const { return listening; }
+  bool gotMesh(const uint8_t* in, int len);           // true if it was a message not heard before
   uint32_t myId = 1;
   bool radioOk = true;
 
@@ -157,7 +164,7 @@ class Game {
   void record(uint8_t species, uint8_t coat); void nextPage(); void drawAlbum();
   void stepMeet(uint32_t ms);
   void befriend(const Peer& p);
-  void drawMeet();
+  void drawMeet(); void startListen(); void meshGift(); void drawListen(); void drawMeshGift();
   // drawing
   void px(int x, int y, int c);
   void rect(int x, int y, int w, int h, int c);
@@ -183,7 +190,8 @@ class Game {
   uint8_t bStyle = 0, bZone = 50, bFeint = 0;
   int8_t nmRow = -1, nmPos = 0; uint8_t nmLen = 0, nmT = 0, nmLaps = 0; uint32_t nmWord = 0;
   uint32_t giftId = 0, lastGiftId = 0; uint16_t lastGift = 0; uint8_t giftKind = 0, giftWhat = 0, gotKind = 0, gotWhat = 0;
-  bool albumDirty = false, meeting = false;
+  bool albumDirty = false, meeting = false, listening = false;
+  uint8_t listenMin = 0, heardAt = 0; uint16_t heardN = 0; uint32_t heard[16] = {};  // fingerprints only, never contents
   bool dirty = false, down = false, eaten = false, clockThenHome = true;
   uint32_t secAcc = 0, msAcc = 0, holdMs = 0, idleMs = 0, tick = 0;
   Screen pressedOn = SC_TITLE;                        // a press only counts on the screen it began on

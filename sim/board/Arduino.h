@@ -11,7 +11,7 @@
 #define IRAM_ATTR
 #define RTC_NOINIT_ATTR
 enum { LOW, HIGH, INPUT, OUTPUT, INPUT_PULLUP, ADC_2_5db, MSBFIRST, SPI_MODE0 };
-struct Board { int64_t ms = 0; uint32_t boot = 0; bool button = false, usb = false, oled = false; int blinks = 0, radioStarts = 0; uint8_t contrast = 0; std::string in, out; std::map<std::string, std::vector<uint8_t>> flash; };
+struct Board { int64_t ms = 0; uint32_t boot = 0; bool button = false, usb = false, oled = false; int blinks = 0, radioStarts = 0, sent = 0, sync = 0, sf = 0; float mhz = 0, khz = 0; void (*heard)() = nullptr; std::vector<uint8_t> air; uint8_t contrast = 0; std::string in, out; std::map<std::string, std::vector<uint8_t>> flash; };
 extern Board board;
 struct Slept { uint64_t timerUs; };
 inline int fakeTime(timeval* t, void*) { t->tv_sec = board.ms / 1000; t->tv_usec = board.ms % 1000 * 1000; return 0; }

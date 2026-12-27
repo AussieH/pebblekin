@@ -7,7 +7,7 @@ zig = [sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O1", "-Wall", "-f
 fake = os.path.abspath("build/board_test.exe" if os.name == "nt" else "build/board_test")
 jobs = [subprocess.Popen(zig + a) for a in (["sim/tests.cpp", "core/game.cpp", "-o", exe], ["-Isim/board", "-Dprivate=public", "sim/board_test.cpp", "core/game.cpp", "-o", fake])]
 if any([j.wait() for j in jobs]): sys.exit("build failed")
-runs = [(n, subprocess.Popen([exe, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in ("rules", "lives", "balance", "meet", "duel", "storm", "extras", "gameplay", "together", "shots", "11", "22", "33")]
+runs = [(n, subprocess.Popen([exe, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in ("rules", "lives", "balance", "meet", "duel", "storm", "extras", "gameplay", "together", "mesh", "shots", "11", "22", "33")]
 runs.append(("board", subprocess.Popen([fake], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
 bad = 0
 for n, p in runs:

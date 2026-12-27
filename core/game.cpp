@@ -133,9 +133,11 @@ void Game::seconds(uint32_t n) {
 
 void Game::catchUp(uint32_t n) {
   if (screen == SC_TITLE || screen == SC_CLOCK) return;
-  goHome();
+  bool on = listening;                                // listening carries on with the screen off
+  goHome(); listening = on;
   secAcc += n;
-  while (secAcc >= 60) { secAcc -= 60; minute(); if (busy()) goHome(); }
+  while (secAcc >= 60) { secAcc -= 60; minute(); if (busy()) { on = listening; goHome(); listening = on; } }
+  if (listening) open(SC_LISTEN);
 }
 
 void Game::showNews() {
@@ -147,6 +149,10 @@ void Game::showNews() {
 void Game::minute() {
   s.clockMin = (s.clockMin + 1) % 1440;
   if (!s.clockMin && ++s.day > monthDays(s.month)) { s.day = 1; s.month = s.month % 12 + 1; }
+  if (!s.clockMin) s.meshN = 0;
+  if (s.meshRest) s.meshRest--;
+  if (listening && (listenMin <= 1 || s.meshN >= MESH_GIFTS)) { listening = false; if (screen == SC_LISTEN) goHome(); }
+  else if (listening) listenMin--;
   if (s.paused || s.stage >= ST_DORMANT) return;
   s.stageMin++;
   if (s.stage == ST_EGG) { if (s.stageMin >= HATCH_MIN) growUp(); return; }
@@ -225,7 +231,7 @@ void Game::growUp() {
 // ---------------------------------------------------------------- navigation
 static const char* const FEED_ITEMS[] = {"GRAVEL", "SUGAR GEM", "SNACK", "BACK"};
 static const char* const SET_ITEMS[] = {"SET CLOCK", "PAUSE", "NEW EGG", "NAME YOUR PET", "DRESS UP", "SCREEN", "BACKUP CODE", "BACK"};
-static const char* const RADIO_ITEMS[] = {"LOOK FOR PETS", "BACK"};
+static const char* const RADIO_ITEMS[] = {"LOOK FOR PETS", "MESH GIFTS", "BACK"};
 static const char* const PICK_ITEMS[] = {"SAY HELLO", "BATTLE", "MAKE AN EGG", "GIVE A GIFT", "FIGHT A GIANT", "BACK"};
 static const char* const BOOK_ITEMS[] = {"DINO ALBUM", "FRIENDS", "TROPHIES", "BACK"};
 static const char* const LOOK_ITEMS[] = {"HAT", "PLACE", "BACK"};
@@ -239,7 +245,7 @@ constexpr int MENU_N = 12;
 
 void Game::goHome() {
   screen = s.stage >= ST_DORMANT ? SC_END : SC_HOME;
-  cursor = -1; idleMs = 0; meeting = false;
+  cursor = -1; idleMs = 0; meeting = listening = false;
 }
 void Game::open(Screen sc) { screen = sc; list = 0; page = 0; idleMs = 0; }
 
@@ -253,6 +259,7 @@ void Game::endAct() {
   stats();
   if (act == AC_EAT || act == AC_TREAT || act == AC_CLEAN || act == AC_CURE) startAct(AC_HAPPY, 25);
   else if (meeting) openMeet();
+  else if (listening) open(SC_LISTEN);
   else goHome();
 }
 
@@ -330,7 +337,7 @@ void Game::shortPress() {
       if (++cursor >= MENU_N) cursor = 0;
       break;
     case SC_PICK: list = (list + 1) % 6; break;
-    case SC_LOOK: case SC_SCREEN: list = (list + 1) % 3; break;
+    case SC_LOOK: case SC_SCREEN: case SC_RADIO: list = (list + 1) % 3; break;
     case SC_FRIENDS: if (prof.palN) page = (page + 1) % prof.palN; break;
     case SC_TROPHY: page = (page + 1) % 4; break;
     case SC_NAME: pickLetter(); break;
@@ -338,7 +345,7 @@ void Game::shortPress() {
     case SC_FEED: case SC_TRIP: case SC_BOOK: case SC_GIFT: list = (list + 1) % 4; break;
     case SC_ALBUM: nextPage(); break;
     case SC_SET: list = (list + 1) % 8; break;
-    case SC_CONFIRM: case SC_RADIO: case SC_DARE: case SC_RECALL: list = (list + 1) % 2; break;
+    case SC_CONFIRM: case SC_DARE: case SC_RECALL: list = (list + 1) % 2; break;
     case SC_MEET: if (!greetId && !dareId && !giftId) list = (list + 1) % (peerN + 1); break;
     case SC_STATUS: page = (page + 1) % 4; break;
     default: break;
@@ -391,7 +398,7 @@ void Game::longPress() {
       if (list == 1) { s.legacy = 0; s.generation = 0; startLife(); }
       goHome();
       break;
-    case SC_STATUS: case SC_ALBUM: case SC_FRIENDS: case SC_TROPHY: case SC_BACKUP: goHome(); break;
+    case SC_STATUS: case SC_ALBUM: case SC_FRIENDS: case SC_TROPHY: case SC_BACKUP: case SC_LISTEN: goHome(); break;
     case SC_BOOK: if (list == 0) open(SC_ALBUM); else if (list == 1) open(SC_FRIENDS); else if (list == 2) open(SC_TROPHY); else goHome(); break;
     case SC_NAME: if (nmLen) { s.name = nmWord; dirty = true; } goHome(); break;
     case SC_LOOK:                                     // step through what you own
@@ -415,6 +422,7 @@ void Game::longPress() {
       break;
     }
     case SC_RADIO:
+      if (list == 1) { startListen(); break; }
       if (list) { goHome(); break; }
       radioOk = true; peerN = 0; outReady = false; duelId = 0; refused = 0; nestDone = 0; mineMask = 0; lastFriend = 0; openMeet();
       break;
@@ -497,8 +505,9 @@ void Game::frame(uint32_t ms, bool b) {
   if (idleMs > 20000 && ((screen >= SC_BOOK && screen < SC_BACKUP) || screen == SC_FEED || screen == SC_STATUS || screen == SC_SET || screen == SC_CONFIRM || screen == SC_RADIO || screen == SC_ALBUM || screen == SC_TRIP || screen == SC_RECALL)) goHome();
 
   if (radioOn()) stepMeet(ms);
-  if (screen == SC_HOME && s.loot && !s.paused && !b && tick > 5) startAct(AC_LOOT, 150);
-  if (screen == SC_HOME && prof.queueN && !s.paused && !b && cursor < 0 && idleMs > 600) startAct(AC_PRIZE, 75);
+  bool idle = screen == SC_HOME || screen == SC_LISTEN;
+  if (idle && s.loot && !s.paused && !s.asleep && !b && tick > 5) startAct(AC_LOOT, 150);
+  else if (idle && prof.queueN && !s.paused && !b && cursor < 0 && idleMs > 600) startAct(AC_PRIZE, 75);
 
   msAcc = imin(msAcc + ms, 200);
   while (msAcc >= 33) {
@@ -755,7 +764,7 @@ bool Game::takePacket(uint8_t* o) {
 }
 
 void Game::openMeet() {
-  open(SC_MEET); meeting = true; greetId = dareId = giftId = 0; meetMs = 0; beaconMs = 0;
+  open(SC_MEET); meeting = true; listening = false; greetId = dareId = giftId = 0; meetMs = 0; beaconMs = 0;
 }
 
 void Game::befriend(const Peer& p) {
@@ -987,6 +996,7 @@ void Game::comeBack() {
 
 void Game::drawLoot() {
   int kind = s.loot >> 4, what = s.loot & 15;
+  if (kind >= 5) { drawMeshGift(); return; }
   center("IT CAME BACK!", 0);
   int x = imin(actT * 2, 48);
   if (kind == 3 && actT > 30) {
@@ -998,6 +1008,73 @@ void Game::drawLoot() {
   if (kind == 1) { for (int i = 0; i < what; i++) icon(IC_SNACK, 90 + i * 10, 36); center("FOUND SNACKS!", 52); }
   else if (kind == 2) { icon(*TOY_ICONS[what & 7], 94, 34); center(TOY_NAMES[what & 7], 52); }
   else { icon(IC_BOLT, 94, 30); center("IT FEELS STRONGER!", 52); }
+}
+
+// ---------------------------------------------------------------- gifts from the mesh
+// Listens for MeshCore traffic and never answers it. Messages are encrypted; only the packet type,
+// which travels in the clear, is looked at. The rest becomes a fingerprint to spot repeats.
+void Game::startListen() {
+  if (s.meshN >= MESH_GIFTS) { note("ALL GIFTS FOUND", "TRY TOMORROW"); return; }
+  open(SC_LISTEN); radioOk = true; meeting = false; listening = true; outReady = false;
+  listenMin = MESH_LISTEN; heardN = 0;
+}
+
+bool Game::gotMesh(const uint8_t* p, int len) {
+  if (!listening || len < 2 || p[0] >> 6) return false;  // only the packet version known today
+  int route = p[0] & 3, type = p[0] >> 2 & 15, at = route == 0 || route == 3 ? 5 : 1;
+  if (type != 2 && type != 5) return false;           // direct and channel messages, not adverts or acks
+  if (at >= len) return false;
+  int size = (p[at] >> 6) + 1, path = (p[at] & 63) * size;
+  at += 1 + path;
+  if (size == 4 || path > 64 || len - at < (type == 2 ? 20 : 19)) return false;  // too short to hold a message
+  uint32_t h = 2166136261u ^ type;                    // the path is left out: it grows at every repeater
+  for (int i = at; i < len; i++) h = (h ^ p[i]) * 16777619u;
+  if (!h) h = 1;
+  for (uint32_t k : heard) if (k == h) return false;
+  heard[heardAt] = h; heardAt = (heardAt + 1) % 16;
+  if (heardN < 999) heardN++;
+  if (!s.meshRest && !s.loot && s.meshN < MESH_GIFTS) meshGift();
+  return true;
+}
+
+// Uses the loot slot, so the light blinks until it is opened: 5 snack, 6 toy, 7 cheer, 8 parcel
+void Game::meshGift() {
+  int r = rnd(100), kind = r < 50 ? 5 : r < 70 ? 6 : r < 92 ? 7 : 8, what = 0;
+  if (kind == 6 && s.toys == 255) kind = 5;
+  if (kind == 5) s.snacks = clampU(s.snacks + 1, 9);
+  else if (kind == 6) { what = rnd(8); while (s.toys >> what & 1) what = (what + 1) % 8; s.toys |= 1 << what; }
+  else if (kind == 7) { s.mood = clampU(s.mood + 1, 4); s.moodT = 0; }
+  else prize();
+  s.loot = kind << 4 | what; s.meshN++; s.meshRest = MESH_REST; dirty = true;
+}
+
+void Game::drawMeshGift() {
+  int kind = s.loot >> 4, what = s.loot & 15, t = actT, y = imin(t * 2 - 12, 35);
+  if (t >= 24) center("A GIFT FROM THE MESH", 0);
+  rect(0, 45, 128, 1, 1); me(34, 13, t > 24 ? 2 : 0, tick / 8 % 2);
+  if (t < 60) {                                       // floats down on a leaf, lands, wobbles
+    int x = 88 + (t > 24 && t < 60 ? t / 3 % 2 : 0);
+    box(x, y, 13, 10); rect(x + 6, y, 1, 10, 1); rect(x, y + 4, 13, 1, 1);
+    if (t < 24) { line(x, y, x + 3, y - 7); line(x + 12, y, x + 9, y - 7); rect(x - 1, y - 9, 15, 2, 1); }
+    else { rect(x + 3, y - 2, 3, 2, 1); rect(x + 7, y - 2, 3, 2, 1); }
+    return;
+  }
+  if (kind == 6) icon(*TOY_ICONS[what & 7], 90, 34); else icon(kind == 5 ? IC_SNACK : kind == 7 ? IC_HEART : IC_SPARK, 90, 34);
+  center(kind == 5 ? "A SNACK!" : kind == 6 ? TOY_NAMES[what & 7] : kind == 7 ? "A CHEERFUL HELLO" : "A SPECIAL PARCEL!", 52);
+}
+
+void Game::drawListen() {
+  if (!radioOk) { center("RADIO PROBLEM", 20); center("HOLD: BACK", 50); return; }
+  center("LISTENING FOR MESH", 0);
+  me(48, 9, s.asleep ? 1 : 0, tick / 14 % 2);
+  int r = 3 - tick / 8 % 4;                           // waves come in, none go out
+  for (int k = r; k < 3; k++) { rect(88 + k * 7, 23 - k * 3, 2, 6 + k * 6, 1); rect(38 - k * 7, 23 - k * 3, 2, 6 + k * 6, 1); }
+  text("HEARD", 0, 46); num(heardN, 36, 46);
+  text("GIFTS", 74, 46); int x = num(s.meshN, 110, 46); text("/", x, 46); num(MESH_GIFTS, x + 6, 46);
+  if (s.loot) center("A GIFT IS WAITING", 56);        // asleep: it opens in the morning
+  else if (s.meshN >= MESH_GIFTS) center("ALL GIFTS FOUND", 56);
+  else if (s.meshRest) { text("NEXT GIFT IN", 10, 56); x = num(s.meshRest, 88, 56); text("MIN", x + 6, 56); }
+  else center("HOLD: STOP", 56);
 }
 
 // ---------------------------------------------------------------- eggs from friends
@@ -1552,7 +1629,8 @@ void Game::render() {
     case SC_NAME: drawName(); break;
     case SC_CONFIRM: drawList("GIVE UP THIS PET?", CONFIRM_ITEMS, 2); center("CANNOT BE UNDONE", 48); break;
     case SC_STATUS: drawStatus(); break;
-    case SC_RADIO: drawList("MEET", RADIO_ITEMS, 2); center("ANTENNA ATTACHED?", 43); center("BOTH BOARDS LOOK", 54); break;
+    case SC_RADIO: drawList("MEET", RADIO_ITEMS, 3); center(list == 1 ? "LISTENS TO MESHCORE" : "ANTENNA ATTACHED?", 54); break;
+    case SC_LISTEN: drawListen(); break;
     case SC_MEET: drawMeet(); break;
     case SC_PICK: drawList(nameText(pal.name, pal.species), PICK_ITEMS, 6); break;
     case SC_DARE: drawList(dareKind == DARE_TEAM ? "FIGHT A GIANT?" : dareKind ? "SHARE AN EGG?" : "WANTS TO BATTLE!", DARE_ITEMS, 2); center(nameText(pal.name, pal.species), 42); text("POWER", 40, 54); num(pal.power, 76, 54); break;

@@ -21,7 +21,7 @@ The LED blinks when it needs you: hungry, sad, ill, messy, or the light is on at
 
 ## Meeting other pets
 
-**Attach the LoRa antenna to both boards first.** Transmitting without one can damage the radio. Then choose **Meet > Look for pets** on both boards. Nearby pets appear with their power and signal bars. Hold on one to pick **Say hello** (both pets get a friend and a better mood), **Battle**, **Make an egg**, **Give a gift** or **Fight a giant**. The radio is off everywhere else and stops after 3 minutes.
+**Attach the LoRa antenna to both boards first.** Transmitting without one can damage the radio. Then choose **Meet > Look for pets** on both boards. Nearby pets appear with their power and signal bars. Hold on one to pick **Say hello** (both pets get a friend and a better mood), **Battle**, **Make an egg**, **Give a gift** or **Fight a giant**. Meeting stops after 3 minutes.
 
 ### Battles between boards
 
@@ -41,7 +41,20 @@ To stay out of the way of Meshtastic and MeshCore it:
 - listens before every send and waits if the channel is busy
 - sends about 0.1 s at low power every 1.5 to 3 seconds, or about once a second while greeting, battling or sending something, and only after you choose Meet
 
+Mesh gifts, below, tune to MeshCore's own channel but only ever receive.
+
 The band is shared, so a mesh that someone has moved onto 917 MHz by hand could still overlap.
+
+## Gifts from the mesh
+
+**Meet > Mesh gifts** listens for MeshCore messages passing by. When one is heard, a parcel drops for your pet: a snack, a toy, a cheerful hello, or now and then a hat or place.
+
+- It never transmits, so nodes on the mesh cannot tell it is there. The tests check this.
+- It does not read messages, which are encrypted. It looks only at the packet type and keeps a fingerprint in memory to ignore repeats of the same message.
+- Direct and channel messages count. Adverts and other mesh traffic do not.
+- Gifts are at least 10 minutes apart, up to 8 a day. One waits at a time, and the LED blinks until you open it. A gift that comes at night opens in the morning.
+- The screen turns off as usual while it keeps listening. It stops after 2 hours, when all 8 are found, or when you hold the button. The board stays awake the whole time, so this uses far more battery than normal play.
+- It uses MeshCore's US and Canada settings: 910.525 MHz, 62.5 kHz, SF7. If your local mesh uses others, change the `MESH_` values in `src/main.cpp`, and the matching check in `tools/channel_plan.py`.
 
 ## Dinosaurs and coats
 
@@ -125,7 +138,7 @@ The first flash replaces whatever is on the board, such as Meshtastic.
 
 - The screen turns off after 30 seconds unless you change it in Settings. Press PRG to wake it. On battery the board deep sleeps and checks the pet every 5 minutes, or every 30 seconds while it is calling.
 - There is no battery-backed clock. After a full power loss it asks for the time and carries on from the last save. The internal clock can drift by minutes over several days; fix it in Settings.
-- The LoRa radio sleeps except on the Meet screen.
+- The LoRa radio sleeps except while meeting pets or listening for mesh gifts.
 - Pins are for the standard V4 (ESP32-S3R2). The R8 variant reportedly moves OLED power to GPIO40 and the LED to GPIO46; try `-D PIN_VEXT=40 -D PIN_LED=46` and check its schematic, including the battery control pin (`PIN_BAT_CTRL`).
 
 ## Working on it

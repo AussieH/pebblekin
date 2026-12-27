@@ -239,6 +239,29 @@ struct Tester {
       Peer p = {13, 0, SP_NIB, 5, -50, 0, 0, 7}; t.g.remember(p, -1); CHECK(t.g.prof.palN == 10 && t.g.prof.pals[0].wins == 1 && t.g.prof.pals[0].losses == 1);
       Profile q = t.g.storeProfile(); Game g; CHECK(g.loadProfile(q)); q.pals[2].coat = 99; CHECK(!g.loadProfile(q)); }
   }
+  static void meshes() {
+    srand(8); int kinds[16] = {}; uint8_t p[256], none[PACKET];
+    auto msg = [&](int type, int route, int hops, int size, int id, int body) {   // laid out like MeshCore's Packet::writeTo
+      int n = 0; p[n++] = type << 2 | route; if (route == 0 || route == 3) for (int i = 0; i < 4; i++) p[n++] = rand();
+      p[n++] = (size - 1) << 6 | hops; for (int i = 0; i < hops * size; i++) p[n++] = rand();
+      for (int i = 0; i < body; i++) p[n++] = i < 4 ? id >> i * 8 : i * 7; return n; };
+    { Tester t; t.start(1); t.as(ST_ADULT, SP_PRISMAW); CHECK(!t.g.gotMesh(p, msg(5, 1, 0, 1, 1, 35)));   // not listening
+      t.menu(9); t.tap(); t.shot("82meet"); t.hold(); CHECK(t.g.screen == SC_LISTEN && t.g.meshOn() && !t.g.radioOn()); t.run(20); t.shot("83listen");
+      for (int type = 0; type < 16; type++) if (type != 2 && type != 5) CHECK(!t.g.gotMesh(p, msg(type, 1, 2, 1, type, 35)));
+      CHECK(!t.g.gotMesh(p, msg(5, 1, 0, 1, 1, 10))); p[0] = 0x40 | 5 << 2 | 1; CHECK(!t.g.gotMesh(p, 40)); CHECK(!t.g.s.loot && !t.g.heardN);
+      CHECK(t.g.gotMesh(p, msg(5, 1, 0, 1, 7, 35))); CHECK(t.g.s.loot && t.g.s.meshN == 1); t.g.s.loot = 0x63; t.run(12); t.shot("84drop"); t.run(30); t.shot("85land"); t.run(40); t.shot("86open"); t.settle(); CHECK(t.g.screen == SC_LISTEN && !t.g.s.loot);
+      for (int r = 0; r < 4; r++) for (int size = 1; size < 4; size++) CHECK(!t.g.gotMesh(p, msg(5, r, 1 + r * size, size, 7, 35)));   // the same one, repeated
+      CHECK(t.g.gotMesh(p, msg(2, 0, 21, 3, 8, 36)) && t.g.heardN == 2 && !t.g.s.loot); t.shot("87rest");       // too soon for another gift
+      t.g.queue(TK_HERE, 0, 0); CHECK(!t.g.takePacket(none)); t.hold(); CHECK(t.g.screen == SC_HOME && !t.g.meshOn()); }
+    int days = 0, gifts = 0; for (int k = 0; k < 40; k++) { Tester t; t.start(k + 1, 8); t.as(ST_ADULT, SP_OPALISK); t.g.prof.queueN = 0; int id = 0, got = 0; days++;
+      for (int m = 0; m < 600; m++) { t.g.s.hunger = t.g.s.mood = 3; t.g.s.mess = t.g.s.sick = 0; if (!t.g.meshOn()) { t.settle(); t.menu(9); t.tap(); t.hold(); t.settle(); }
+        t.g.gotMesh(p, msg(5, 1, 0, 1, ++id, 35)); if (t.g.s.loot) { got++; kinds[t.g.s.loot >> 4]++; } if (k % 2) t.g.catchUp(60); else t.g.seconds(60); t.run(160); }
+      CHECK(got == MESH_GIFTS && t.g.s.meshN == MESH_GIFTS); gifts += got; if (k == 0) { t.g.s.clockMin = 1439; t.g.goHome(); t.g.catchUp(60); CHECK(!t.g.s.meshN); } }
+    printf("mesh gifts on a busy mesh: %d in %d days (%d snacks, %d toys, %d cheers, %d parcels)\n", gifts, days, kinds[5], kinds[6], kinds[7], kinds[8]); CHECK(kinds[5] && kinds[6] && kinds[7] && kinds[8]);
+    { Tester t; t.start(3, 20); t.as(ST_ADULT, SP_OPALISK); t.menu(9); t.tap(); t.hold(); t.g.catchUp(3700); t.g.s.lightOn = 0; CHECK(t.g.s.asleep && t.g.screen == SC_LISTEN); t.g.gotMesh(p, msg(2, 2, 0, 1, 5, 36)); t.run(60); CHECK(t.g.s.loot && t.g.screen == SC_LISTEN && !t.g.wantsCall()); t.shot("88night"); }  // kept for the morning
+    { Tester t; t.start(4); t.as(ST_ADULT, SP_OPALISK); t.menu(9); t.tap(); t.hold(); for (int i = 0; i < 400000; i++) { int n = rand() % 256; for (int j = 0; j < n; j += 1 + rand() % 3) p[j] = rand(); if (rand() % 2) p[0] = (rand() % 2 ? 2 : 5) << 2 | rand() % 4; t.g.gotMesh(p, n); if (i % 50 == 0) t.run(1); CHECK(!t.g.takePacket(none)); }
+      CHECK(t.g.s.meshN == 1 && t.g.meshOn()); }
+  }
   static void albums() {
     Tester t; t.start(1); CHECK(!t.g.takeAlbumDirty()); t.mins(HATCH_MIN); CHECK(t.g.album.coats[t.g.s.species] == 1 << t.g.s.coat); CHECK(t.g.takeAlbumDirty());
     uint8_t baby = t.g.s.species; t.menu(8); t.hold(); CHECK(t.g.screen == SC_ALBUM); t.tap(); CHECK(t.g.page > 0); t.tap(); CHECK(t.g.page == 0); t.hold(); CHECK(t.g.screen == SC_HOME);
@@ -407,7 +430,7 @@ void Tester::shots() {
 
 int main(int c, char** v) {
   const char* what = c > 1 ? v[1] : "rules";
-  if (!strcmp(what, "rules")) { rules(); lateHold(); } else if (!strcmp(what, "lives")) lives(); else if (!strcmp(what, "balance")) balance(); else if (!strcmp(what, "meet")) Tester::meet(); else if (!strcmp(what, "duel")) Tester::duel(); else if (!strcmp(what, "storm")) { Tester::storm(); Tester::albums(); } else if (!strcmp(what, "extras")) Tester::extras(); else if (!strcmp(what, "gameplay")) Tester::gameplay(); else if (!strcmp(what, "together")) Tester::together();
+  if (!strcmp(what, "rules")) { rules(); lateHold(); } else if (!strcmp(what, "lives")) lives(); else if (!strcmp(what, "balance")) balance(); else if (!strcmp(what, "meet")) Tester::meet(); else if (!strcmp(what, "duel")) Tester::duel(); else if (!strcmp(what, "storm")) { Tester::storm(); Tester::albums(); } else if (!strcmp(what, "extras")) Tester::extras(); else if (!strcmp(what, "gameplay")) Tester::gameplay(); else if (!strcmp(what, "mesh")) Tester::meshes(); else if (!strcmp(what, "together")) Tester::together();
   else if (!strcmp(what, "shots")) { Tester t; t.shots(); } else fuzz(atoi(what));
   printf("%s: %s\n", what, fails ? "FAILED" : "ok"); return fails != 0;
 }
