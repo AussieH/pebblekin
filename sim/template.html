@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pebblekin simulator</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;padding:20px;box-sizing:border-box;background:#1b2420;color:#dfe8e1;font:16px/1.5 system-ui,sans-serif}
+.board{background:#f3f1ea;padding:22px 22px 16px;border-radius:12px;display:grid;gap:14px;justify-items:center}
+#boards{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
+canvas{width:min(var(--w,512px),calc(100vw - 104px));image-rendering:pixelated;background:#000;border:10px solid #0b0d0c;border-radius:6px;box-sizing:content-box}
+.row{display:flex;align-items:center;justify-content:space-between;width:100%}
+.prg{font:600 17px system-ui;padding:14px 34px;border:0;border-radius:10px;background:#2c3a33;color:#fff;touch-action:none;user-select:none;cursor:pointer}
+.prg.on{background:#0f1613;transform:translateY(2px)}
+.led{width:14px;height:14px;border-radius:50%;background:#c9c6bb}.led.on{background:#ff8a1f}
+.bar{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;align-items:center}
+select,.bar button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #52645a;background:#26332d;color:inherit}
+p{margin:0;max-width:60ch;text-align:center;color:#a9b8ae}
+textarea{font:12px/1.4 monospace;width:min(60ch,90vw);height:9em;padding:8px;border-radius:8px;border:1px solid #52645a;background:#101714;color:inherit;word-break:break-all}
+#box{display:flex;flex-direction:column;gap:8px;align-items:center}#box[hidden]{display:none}
+</style></head><body>
+<div id="boards"></div>
+<div class="bar"><label>Time speed <select id="sp"><option value="1">Real time</option><option value="60">1 minute a second</option><option value="600">10 minutes a second</option></select></label><button id="two">Add a second pet</button><button id="backup">Backup code</button><button id="reset">Start over</button></div>
+<div id="box" hidden><p id="say" role="status"></p><textarea id="code" aria-label="Backup code" spellcheck="false"></textarea><div class="bar"><button id="load">Load this code</button><button id="shut">Close</button></div></div>
+<p>Tap a button to move, hold to choose. Space works the first pet, Enter the second. To let two pets meet, choose Meet on both. Time only passes while this page is open.</p>
+<script>
+const B="@WASM@";
+const $=i=>document.getElementById(i),pets=[],KEYS=['pebblekin','pebblekin2'];
+const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+async function addPet(){
+ const n=pets.length,wasi=new Proxy({},{get:()=>()=>0});
+ const {instance}=await WebAssembly.instantiate(Uint8Array.from(atob(B),c=>c.charCodeAt(0)),{wasi_snapshot_preview1:wasi});
+ const g=instance.exports,mem=()=>new Uint8Array(g.memory.buffer);
+ g._initialize?.();g.start(seed());{const k=KEYS[n]+'-id';let id=+localStorage[k]||0;if(!id){id=seed()|1;try{localStorage[k]=id>>>0}catch{}}g.setId(id)}
+ try{const k=JSON.parse(localStorage[KEYS[n]+'-prof']||'null');if(k&&k.length===g.profSize()){mem().set(k,g.profBuf());g.loadProf()}}catch{}
+ try{const k=JSON.parse(localStorage[KEYS[n]+'-album']||'null');if(k&&k.length===g.albumSize()){mem().set(k,g.albumBuf());g.loadAlbum()}}catch{}
+ try{const k=JSON.parse(localStorage[KEYS[n]]||'null');if(k&&k.length<=g.saveSize()){mem().set(k,g.saveBuf());g.load(k.length)}}catch{}
+ const el=document.createElement('div');el.className='board';
+ el.innerHTML='<canvas width="128" height="64" aria-label="Game screen '+(n+1)+'"></canvas><div class="row"><span class="led"></span><button class="prg">PRG button</button><span style="width:14px"></span></div>';
+ $('boards').append(el);
+ const btn=el.querySelector('.prg'),cx=el.querySelector('canvas').getContext('2d');
+ const p={g,mem,cx,im:cx.createImageData(128,64),led:el.querySelector('.led'),down:false,set(v){p.down=v;btn.classList.toggle('on',v)}};
+ btn.onpointerdown=e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);p.set(true)};
+ btn.onpointerup=btn.onpointercancel=()=>p.set(false);
+ pets.push(p);
+ if(pets.length>1){document.body.style.setProperty('--w','384px');$('two').remove()}
+}
+const keyPet=e=>/SELECT|TEXTAREA/.test(e.target.tagName)?null:pets[{Space:0,Enter:1}[e.code]];
+onkeydown=e=>{const p=keyPet(e);if(p){e.preventDefault();if(!e.repeat)p.set(true)}};
+onkeyup=e=>{const p=keyPet(e);if(p){e.preventDefault();p.set(false)}};
+onblur=()=>pets.forEach(p=>p.set(false));
+$('two').onclick=addPet;
+const myCode=()=>{const p=pets[0],g=p.g,n=g.exportCode();return new TextDecoder().decode(p.mem().slice(g.codeBuf(),g.codeBuf()+n))};
+$('backup').onclick=()=>{const on=pets[0].g.started();$('box').hidden=false;$('code').value=on?myCode():'';$('say').textContent=on?'This is the first pet, with its album and trophies. Copy it somewhere safe, or paste another code over it and load that.':'Paste a code to load it. To make one, set the clock on the first pet first.';$('code').focus();$('code').select()};
+$('load').onclick=()=>{const c=$('code').value.trim(),p=pets[0],old=p.g.started()?myCode():'',b=new TextEncoder().encode(c.slice(0,630));p.mem().set([...b,0],p.g.codeBuf());
+ if(p.g.importCode()){$('code').value=old;$('say').textContent=old?'Loaded. The box now has the code for the pet it replaced, in case you want it back.':'Loaded.'}else $('say').textContent='That code is damaged or from another version. Nothing changed.'};
+$('shut').onclick=()=>$('box').hidden=true;
+$('reset').onclick=()=>{if(confirm('Give up every pet and album here and start over?'))pets.forEach((p,i)=>{delete localStorage[KEYS[i]];delete localStorage[KEYS[i]+'-album'];delete localStorage[KEYS[i]+'-prof'];p.g.wipeAlbum();p.g.wipeProf();p.g.start(seed())})};
+let last=performance.now(),acc=0,sv=0;
+function loop(now){
+ const dt=Math.min(now-last,200);last=now;
+ acc+=dt/1000*$('sp').value;const n=Math.floor(acc);acc-=n;
+ pets.forEach((p,i)=>{
+  const {g,im}=p;if(n)g.seconds(n);
+  g.frame(Math.round(dt),p.down?1:0);
+  if(g.send()){const d=p.mem().slice(g.packet(),g.packet()+g.packetSize());pets.forEach(q=>{if(q!==p){q.mem().set(d,q.g.packet());q.g.receive(-60)}})}
+  const a=g.screen(),m=p.mem();
+  for(let y=0;y<64;y++)for(let x=0;x<128;x++){const o=(x+y*128)*4,on=m[a+x+(y>>3)*128]>>(y&7)&1;im.data[o]=on?214:4;im.data[o+1]=on?240:7;im.data[o+2]=on?255:10;im.data[o+3]=255}
+  p.cx.putImageData(im,0,0);p.cx.canvas.style.opacity=[.85,1,.5][g.light()];
+  p.led.classList.toggle('on',!!g.calling()&&now%1500<120);
+  if(now-sv>5000&&g.started()){g.save();g.saveAlbum();g.saveProf();try{localStorage[KEYS[i]+'-prof']=JSON.stringify([...p.mem().slice(g.profBuf(),g.profBuf()+g.profSize())]);localStorage[KEYS[i]+'-album']=JSON.stringify([...p.mem().slice(g.albumBuf(),g.albumBuf()+g.albumSize())]);localStorage[KEYS[i]]=JSON.stringify([...p.mem().slice(g.saveBuf(),g.saveBuf()+g.saveSize())])}catch{}}
+ });
+ if(now-sv>5000)sv=now;
+ requestAnimationFrame(loop)}
+addPet().then(()=>requestAnimationFrame(loop));
+</script></body></html>

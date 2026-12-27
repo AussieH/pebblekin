@@ -1,0 +1,140 @@
+# Pebblekin
+
+An original one-button virtual pet for the Heltec WiFi LoRa 32 V4. Little dinosaurs hatch, grow, train, battle, meet pets on other boards and one day go home to the hills.
+
+## Controls (PRG button)
+
+- **Press**: next item, or jump / strike / block in the mini-games
+- **Hold** (about half a second): choose
+- **Hold with no menu open**: warm the egg, or pet your creature
+
+## Life
+
+| Stage | Lasts |
+|---|---|
+| Egg | 3 minutes, less if you warm it |
+| Baby (3 kinds) | 1 hour |
+| Child (6 kinds) | 1 day |
+| Adult (15 kinds) | 7 to 10 days, longer with good care |
+
+The LED blinks when it needs you: hungry, sad, ill, messy, or the light is on at bedtime (21:00 to 07:00). Ignoring a call for 20 minutes is a slip-up. Slip-ups, power, wins and weight decide the adult. Use Settings > Pause when you are away. Half a day unfed while awake, or 18 hours ill, turns it to stone.
+
+## Meeting other pets
+
+**Attach the LoRa antenna to both boards first.** Transmitting without one can damage the radio. Then choose **Meet > Look for pets** on both boards. Nearby pets appear with their power and signal bars. Hold on one to pick **Say hello** (both pets get a friend and a better mood), **Battle**, **Make an egg**, **Give a gift** or **Fight a giant**. The radio is off everywhere else and stops after 3 minutes.
+
+### Battles between boards
+
+The other player gets a question they can accept or turn down. Each of up to 6 rounds you strike, then block, and both boards swap results and show the same fight. The first to run out of health loses; after 6 rounds the healthier pet wins. Only children and adults that are awake, well and have 15 energy can fight. If one board leaves, nobody wins or loses.
+
+### Gifts and giants
+
+- **Give a gift** sends a snack from your supply, or a copy of the hat or place you are using.
+- **Fight a giant** puts both pets on the same side against one big dinosaur. You strike and block at the same time as your friend, and you win or lose together. Winning adds power and a prize for both.
+
+Radio: LoRa at 917.0 MHz, 500 kHz wide, SF10, for the 902-928 MHz band in the US and Canada. Do not use it where that band is not allowed.
+
+To stay out of the way of Meshtastic and MeshCore it:
+
+- sits 1.5 MHz clear of every default channel they use in the US and Canada (`tools/channel_plan.py` works this out and the tests enforce it)
+- uses its own sync word, so their radios do not treat its packets as theirs
+- listens before every send and waits if the channel is busy
+- sends about 0.1 s at low power every 1.5 to 3 seconds, or about once a second while greeting, battling or sending something, and only after you choose Meet
+
+The band is shared, so a mesh that someone has moved onto 917 MHz by hand could still overlap.
+
+## Dinosaurs and coats
+
+There are 30 dinosaurs: 24 you can raise and 6 wild ones to battle. Each egg also has a coat, which shows on the shell and stays for life. There are 10 everyday coats, and Shadow is the rare one, about 1 egg in 20. Four more only turn up at certain times of year, on about half of the eggs started then:
+
+| Coat | When |
+|---|---|
+| Frost | December 20 to January 5 |
+| Bloom | April 1 to 14 |
+| Sunny | July 1 to 14 |
+| Ember | October 24 to November 3 |
+
+| Raised like this | Adult |
+|---|---|
+| 3 slip-ups or fewer, power 40+, 5+ wins | Prismaw, Garnox or Opalisk |
+| 3 slip-ups or fewer | Micaneck, Willowback or Feldspire |
+| More slip-ups, power 30+ | Basalhorn, Shaleram or Gneissaw |
+| More slip-ups, weight 25+ | Bouldoze, Loambelly or Tarnback |
+| Anything else | Slateback, Rubblefin or Crookneck |
+
+## Personalities
+
+| | Good at | But |
+|---|---|---|
+| Brave | hits harder, better finds | gets bored sooner |
+| Lazy | more health, recovers energy faster | slow on trips |
+| Greedy | meals cheer it up, finds more snacks | hungry sooner |
+| Shy | easier blocks, stays content longer | keeps to itself |
+
+## Wild battles
+
+After three wins, wild dinosaurs start to fight in different ways: speedy, sneaky (it hangs back, then darts in) or reckless. After five, the strike target moves around. Every sixth battle is a boss with more health and harder hits; beating it gives power and a prize.
+
+## Expeditions
+
+**Explore** sends a child or adult out for 30 minutes, 1 hour or 2 hours. It needs 25 energy and must be home by 21:00. It needs nothing while away, then returns with snacks, one of 8 toys, a story or extra power; farther places tend to give better finds. The LED blinks when it is back. Snacks are in the Feed menu, and owning a toy makes playing more fun. Snacks and toys are kept for your next pet.
+
+## Eggs from friends
+
+Two adults can choose **Meet > (a pet) > Make an egg**. If the other player agrees, both boards get their own egg, which hatches as your next pet. Coat and personality usually come from one parent or the other, with a small chance of a surprise, and some of the parents' power is passed on. You can hold one egg at a time.
+
+## Book
+
+- **Dino album**: every dinosaur and coat you have raised, and every wild one you have beaten
+- **Friends**: the last 10 pets you met, with your battle record against each
+- **Trophies**: 16 to earn
+
+All three survive new eggs. Boss wins, giant wins and every third trophy give a prize: one of 7 hats or 5 places to live. Put them on in **Settings > Dress up**.
+
+## Weather
+
+The date sets the season: snow in winter, rain in spring, leaves in autumn. Rain washes messes away, and snow makes playing more fun.
+
+## Settings
+
+Set the clock and date, pause, start a new egg, name your pet (up to 6 letters), dress up, change the screen brightness and how soon it turns off, and see how to back up.
+
+To name a pet, press when the group you want lights up, then again on the letter. `<` deletes. Hold to save.
+
+## Backup
+
+Plug the board in, wake it, and open the serial monitor:
+
+    .venv\Scripts\pio device monitor
+
+Type `backup` for a code that holds the pet, album, trophies and friends. Type `restore` and a code to load one; it first prints a code for the pet being replaced. The browser version has the same thing under **Backup code**, so a pet can move between the two.
+
+Boards need the same version of the game to meet.
+
+## Flash it
+
+Connect the board by USB-C, then from this folder:
+
+    .venv\Scripts\pio run -t upload
+
+If no port is found, the board is probably asleep: hold PRG, tap RST, release PRG, then upload again. Tap RST afterwards.
+
+The first flash replaces whatever is on the board, such as Meshtastic.
+
+## Good to know
+
+- The screen turns off after 30 seconds unless you change it in Settings. Press PRG to wake it. On battery the board deep sleeps and checks the pet every 5 minutes, or every 30 seconds while it is calling.
+- There is no battery-backed clock. After a full power loss it asks for the time and carries on from the last save. The internal clock can drift by minutes over several days; fix it in Settings.
+- The LoRa radio sleeps except on the Meet screen.
+- Pins are for the standard V4 (ESP32-S3R2). The R8 variant reportedly moves OLED power to GPIO40 and the LED to GPIO46; try `-D PIN_VEXT=40 -D PIN_LED=46` and check its schematic, including the battery control pin (`PIN_BAT_CTRL`).
+
+## Working on it
+
+- `core/` game rules, screens and generated art (no hardware code)
+- `src/main.cpp` the board
+- `tools/make_art.py` sprites, icons and font
+- `sim/pebblekin.html` playable browser version, rebuilt by `tools/build_sim.py`
+- `sim/board/` a pretend board, so the tests also run the real `src/main.cpp`
+- `tools/test.py` all tests plus `build/screens.png`
+
+First time: `python -m venv .venv`, then `.venv\Scripts\pip install platformio ziglang pillow`. Run the tools with `.venv\Scripts\python`. Timings are at the top of `core/game.h`.
