@@ -42,17 +42,18 @@ int main() {
   game.s.hunger = 0; game.s.hungerT = 0; spin(500); game.goHome();
   try { deepSleep(); } catch (Slept& s) { t = s.timerUs; } CHECK(t == 30000000ull);   // calling: looks in twice a minute
   board.ms += 30000; start(ESP_SLEEP_WAKEUP_TIMER); CHECK(board.blinks == 2);
+  for (int i = 1; i <= 60; i++) { Peer p = {(uint32_t)i, 0, SP_NIB, 5, -50, 0, 0, 7}; game.remember(p, 0); }
   // unplugged battery: RTC memory and clock are gone, flash is not
   for (int i = 0; i < 30; i++) game.s.snacks = 4;
   game.earn(TR_BOSS); game.record(SP_CRAGTAIL, CT_FROST); game.s.hunger = 3; game.dirty = true; try { deepSleep(); } catch (Slept&) {}
   memset((void*)&rtcSave, 0x5A, sizeof rtcSave); board.ms = 900;
   start(ESP_SLEEP_WAKEUP_UNDEFINED); CHECK(game.screen == SC_CLOCK); CHECK(game.s.wins == 7 && game.s.species == SP_QUIBBLE);
-  CHECK((game.prof.trophies >> TR_BOSS & 1) && game.album.coats[SP_CRAGTAIL]);
+  CHECK((game.prof.trophies >> TR_BOSS & 1) && game.album.coats[SP_CRAGTAIL]); CHECK(game.friendN == 60 && game.friends[0].id == 60);
   // backup and restore over USB, which also keeps it awake
   board.usb = true; for (int i = 0; i < 4; i++) press(600); CHECK(game.screen == SC_HOME); CHECK(spin(70000)); CHECK(!board.oled);
   board.out.clear(); board.in = "backup\r\n"; spin(100); std::string code = board.out.substr(0, board.out.find('\n')); CHECK(code.rfind("PBK-", 0) == 0);
-  game.s.wins = 99; board.in = "restore " + code.substr(0, 200) + "\n"; spin(100); CHECK(game.s.wins == 99);
-  board.in = "restore " + code + "\n"; spin(100); CHECK(game.s.wins == 7); CHECK(board.out.find("Restored.") != std::string::npos);
+  game.s.wins = 99; game.friendN = 0; board.in = "restore " + code.substr(0, 200) + "\n"; spin(100); CHECK(game.s.wins == 99);
+  board.in = "restore " + code + "\n"; spin(100); CHECK(game.s.wins == 7 && game.friendN == 60); CHECK(board.out.find("Restored.") != std::string::npos);
   board.in = std::string(5000, 'x') + "\nhello\n"; spin(100); CHECK(board.out.find("Commands:") != std::string::npos);
   game.prof.bright = 2; press(80); spin(200); CHECK(board.oled && board.contrast == 0x10);
   CHECK(board.radioStarts == 0); game.openMeet(); spin(500); CHECK(board.radioStarts == 1 && radioUp); game.goHome(); spin(100); CHECK(!radioUp);

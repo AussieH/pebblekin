@@ -220,7 +220,7 @@ struct Tester {
       for (int w = 0; w < 500 && a.g.giftId; w++) { air(a, b, 1, loss); if (k < 3 && b.g.screen == SC_ACT && b.g.act == AC_GIFT) { char n[12]; snprintf(n, 12, "61gift%d", k); b.shot(n); } }
       bool got = k % 3 == 0 ? b.g.s.snacks == 1 : k % 3 == 1 ? b.g.prof.hats == 1 << 3 : b.g.prof.scenes == 1 << 4; gifts += got; if (!loss) CHECK(got);
       if (k % 3 == 0) CHECK(a.g.s.snacks == 1 && b.g.s.snacks == 1); CHECK(b.g.s.snacks <= 1);
-      if (got) CHECK(b.g.prof.palN == 1 && b.g.prof.pals[0].name == 1 && b.g.prof.pals[0].id == a.g.myId);
+      if (got) CHECK(b.g.friendN == 1 && b.g.friends[0].name == 1 && b.g.friends[0].id == a.g.myId);
     }
     printf("gifts delivered: %d of %d\n", gifts, asked); CHECK(gifts >= asked * 9 / 10);
     int beat[2] = {}, fought[2] = {}, lost = 0;
@@ -235,9 +235,17 @@ struct Tester {
       CHECK(a.g.bHp == b.g.bHp && a.g.bFoeHp == b.g.bFoeHp); CHECK(!a.g.s.battles); fought[sk]++; beat[sk] += x; if (x) CHECK(a.g.album.coats[a.g.bFoe] && a.g.prof.hats + a.g.prof.scenes);
     }
     printf("giants beaten: sloppy pairs %d of %d, sharp pairs %d of %d, %d split results\n", beat[0], fought[0], beat[1], fought[1], lost); CHECK(beat[1] >= fought[1] * 9 / 10 && beat[0] < fought[0] * 7 / 10 && lost <= 2);
-    { Tester t; t.start(1); for (int i = 1; i <= 13; i++) { Peer p = {(uint32_t)i, 0, SP_NIB, 5, -50, 0, 0, 7}; t.g.remember(p, i == 13 ? 1 : 0); } CHECK(t.g.prof.palN == MAX_PALS && t.g.prof.pals[0].id == 13 && t.g.prof.pals[9].id == 4);
-      Peer p = {13, 0, SP_NIB, 5, -50, 0, 0, 7}; t.g.remember(p, -1); CHECK(t.g.prof.palN == 10 && t.g.prof.pals[0].wins == 1 && t.g.prof.pals[0].losses == 1);
-      Profile q = t.g.storeProfile(); Game g; CHECK(g.loadProfile(q)); q.pals[2].coat = 99; CHECK(!g.loadProfile(q)); }
+    { Tester t; t.start(1); for (int i = 1; i <= 13; i++) { Peer p = {(uint32_t)i, 0, SP_NIB, 5, -50, 0, 0, 7}; t.g.remember(p, i == 13 ? 1 : 0); } CHECK(t.g.friendN == 13 && t.g.friends[0].id == 13 && t.g.friends[12].id == 1);
+      Peer p = {13, 0, SP_NIB, 5, -50, 0, 0, 7}; t.g.remember(p, -1); CHECK(t.g.friendN == 13 && t.g.friends[0].wins == 1 && t.g.friends[0].losses == 1);
+      Profile q = t.g.storeProfile(); Game g; CHECK(g.loadProfile(q) && g.friendN == 10 && g.friends[9].id == 4); q.pals[2].coat = 99; CHECK(!g.loadProfile(q)); }   // a profile from before the full list
+    { Tester t; t.start(1); for (int i = 1; i <= 260; i++) { Peer p = {(uint32_t)i, 0, (uint8_t)(i % 2 ? SP_GNEISSAW : SP_NIB + i % 4), 5, -50, (uint8_t)(i % COAT_COUNT), 0, (uint32_t)i * 7919}; t.g.remember(p, i % 3 - 1); } CHECK(t.g.friendN == 250 && t.g.friends[0].id == 260 && t.g.friends[249].id == 11);
+      Peer old = {100, 0, SP_NIB, 5, -50, 0, 0, 9}; t.g.remember(old, 1); CHECK(t.g.friendN == 250 && t.g.friends[0].id == 100 && t.g.friends[1].id == 260 && t.g.friends[249].id == 11); int seen = 0; for (int i = 0; i < 250; i++) seen += t.g.friends[i].id == 100; CHECK(seen == 1);
+      static uint8_t b[FRIEND_BYTES]; int n = t.g.storeFriends(b); CHECK(n == FRIEND_BYTES); Game g; CHECK(g.loadFriends(b, n) && !memcmp(g.friends, t.g.friends, sizeof g.friends)); for (int i = 0; i < n; i += 7) { b[i] ^= 4; CHECK(!g.loadFriends(b, n)); b[i] ^= 4; } CHECK(!g.loadFriends(b, n - 12) && !g.loadFriends(b, 3));
+      static char c[CODE_MAX], d[CODE_MAX]; int len = t.g.exportCode(c); printf("backup code with %d friends is %d characters\n", t.g.friendN, len); CHECK(len < CODE_MAX);
+      Tester u; u.start(2); CHECK(u.g.importCode(c) && u.g.friendN == 250 && !memcmp(u.g.friends, t.g.friends, sizeof u.g.friends)); srand(4);
+      for (int i = 0; i < 1500; i++) { memcpy(d, c, len + 1); if (i % 3) { int at = 4 + rand() % (len - 6); char was = d[at]; d[at] = "ABCxyz09-_"[rand() % 10]; if (d[at] == was) continue; } else d[4 + rand() % (len - 5)] = 0; CHECK(!u.g.importCode(d)); } d[464] = 0; memcpy(d, c, 464); CHECK(!u.g.importCode(d));  // cut off just before the friends
+      CHECK(u.g.friendN == 250); Tester v; v.start(5); v.g.exportCode(d); CHECK(u.g.importCode(d) && u.g.friendN == 0);
+      t.menu(8); t.tap(); t.shot("89book"); t.hold(); t.tap(); t.shot("89list"); for (int i = 0; i < 249; i++) t.tap(); CHECK(t.g.screen == SC_FRIENDS && t.g.page == 0); }
   }
   static void meshes() {
     srand(8); int kinds[16] = {}; uint8_t p[256], none[PACKET];

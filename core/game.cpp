@@ -338,7 +338,7 @@ void Game::shortPress() {
       break;
     case SC_PICK: list = (list + 1) % 6; break;
     case SC_LOOK: case SC_SCREEN: case SC_RADIO: list = (list + 1) % 3; break;
-    case SC_FRIENDS: if (prof.palN) page = (page + 1) % prof.palN; break;
+    case SC_FRIENDS: if (friendN) page = (page + 1) % friendN; break;
     case SC_TROPHY: page = (page + 1) % 4; break;
     case SC_NAME: pickLetter(); break;
     case SC_BACKUP: goHome(); break;
@@ -623,15 +623,45 @@ static const char* const SCENE_NAMES[SCENE_COUNT] = {"PLAINS", "FOREST", "BEACH"
 static const char* const TROPHY_NAMES[TR_COUNT] = {"FIRST HATCHLING", "FIRST WIN", "TEN WINS", "10 WINS IN A ROW", "BOSS BEATEN", "FIRST FRIEND", "FIVE FRIENDS", "SHADOW GROWN UP",
   "POWER 90", "A LONG, GOOD LIFE", "TEN TRIPS", "EVERY TOY", "12 DINOS RAISED", "GIANT BEATEN", "A SHARED EGG", "PERFECT HOP"};
 
-void Game::clearProfile() { memset(&prof, 0, sizeof prof); prof.magic = PROF_MAGIC; }
-bool Game::loadProfile(const Profile& in) {
+void Game::clearProfile() { memset(&prof, 0, sizeof prof); prof.magic = PROF_MAGIC; friendN = 0; friendsDirty = true; }
+static bool goodProfile(const Profile& in) {
   if (in.magic != PROF_MAGIC || in.crc != checksum(&in, offsetof(Profile, crc))) return false;
   if (in.hat >= HAT_COUNT || in.scene >= SCENE_COUNT || in.bright > 2 || in.sleepSel > 2 || in.queueN > 8 || in.palN > MAX_PALS) return false;
   for (int i = 0; i < in.palN; i++) if (!isPet(in.pals[i].species) || in.pals[i].coat >= COAT_COUNT) return false;
-  prof = in;
   return true;
 }
-Profile Game::storeProfile() const { Profile o = prof; o.crc = checksum(&o, offsetof(Profile, crc)); return o; }
+bool Game::loadProfile(const Profile& in) {
+  if (!goodProfile(in)) return false;
+  prof = in; prof.more = 0;
+  if (!friendN && in.palN) keepPals(in);              // saved before there was a full list
+  return true;
+}
+Profile Game::storeProfile() const {
+  Profile o = prof; o.palN = imin(friendN, MAX_PALS);
+  memset(o.pals, 0, sizeof o.pals); memcpy(o.pals, friends, o.palN * sizeof(Friend));
+  o.crc = checksum(&o, offsetof(Profile, crc)); return o;
+}
+void Game::keepPals(const Profile& in) { friendN = in.palN; memcpy(friends, in.pals, friendN * sizeof(Friend)); friendsDirty = true; }
+
+static_assert(sizeof(Friend) == 12 && MAX_FRIENDS < 256, "friends are saved as they are");
+int Game::storeFriends(uint8_t* o) const {
+  uint32_t m = FRIEND_MAGIC; int n = 8 + friendN * (int)sizeof(Friend);
+  memcpy(o, &m, 4); o[4] = friendN; o[5] = o[6] = o[7] = 0; memcpy(o + 8, friends, n - 8);
+  uint32_t c = checksum(o, n); memcpy(o + n, &c, 4);
+  return n + 4;
+}
+static bool goodFriends(const uint8_t* p, uint32_t n) {
+  if (n < 12 || n > (uint32_t)FRIEND_BYTES || n != 12 + p[4] * sizeof(Friend)) return false;
+  uint32_t m, c; memcpy(&m, p, 4); memcpy(&c, p + n - 4, 4);
+  if (m != FRIEND_MAGIC || c != checksum(p, n - 4)) return false;
+  for (int i = 0; i < p[4]; i++) { Friend f; memcpy(&f, p + 8 + i * sizeof f, sizeof f); if (!isPet(f.species) || f.coat >= COAT_COUNT) return false; }
+  return true;
+}
+bool Game::loadFriends(const uint8_t* p, uint32_t n) {
+  if (!goodFriends(p, n)) return false;
+  friendN = p[4]; memcpy(friends, p + 8, friendN * sizeof(Friend)); friendsDirty = false;
+  return true;
+}
 
 void Game::tell(uint8_t code) { if (prof.queueN < 8) prof.queue[prof.queueN++] = code; profDirty = true; }
 void Game::earn(int t) {
@@ -654,7 +684,7 @@ void Game::stats() {
   if (s.strength >= 90) earn(TR_POWER);
   if (s.trips >= 10) earn(TR_TRIPS);
   if (s.toys == 255) earn(TR_TOYS);
-  if (prof.palN >= 5) earn(TR_FRIENDS5);
+  if (friendN >= 5) earn(TR_FRIENDS5);
 }
 void Game::streak(bool won) {
   prof.streak = won ? clampU(prof.streak + 1, 250) : 0; profDirty = true;
@@ -666,14 +696,14 @@ void Game::streak(bool won) {
 void Game::remember(const Peer& p, int result) {
   Friend f = {p.id, p.name, 0, 0, p.species, p.coat};
   int i = 0;
-  while (i < prof.palN && prof.pals[i].id != p.id) i++;
-  if (i < prof.palN) { f.wins = prof.pals[i].wins; f.losses = prof.pals[i].losses; }
-  else if (prof.palN < MAX_PALS) prof.palN++;
-  else i = MAX_PALS - 1;                              // the list is full: forget the one met longest ago
-  for (; i > 0; i--) prof.pals[i] = prof.pals[i - 1];
+  while (i < friendN && friends[i].id != p.id) i++;
+  if (i < friendN) { f.wins = friends[i].wins; f.losses = friends[i].losses; }
+  else if (friendN < MAX_FRIENDS) friendN++;
+  else i = MAX_FRIENDS - 1;                           // even this list has an end: forget the one met longest ago
+  for (; i > 0; i--) friends[i] = friends[i - 1];
   if (result > 0) f.wins = clampU(f.wins + 1, 255);
   if (result < 0) f.losses = clampU(f.losses + 1, 255);
-  prof.pals[0] = f; profDirty = true;
+  friends[0] = f; profDirty = friendsDirty = true;
   earn(TR_FRIEND);
 }
 
@@ -701,39 +731,44 @@ void Game::stepName() {                               // the highlight moves by 
 // ---------------------------------------------------------------- backup codes
 static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 constexpr int BLOB = sizeof(Save) + sizeof(Album) + sizeof(Profile);
-static_assert(BLOB % 3 != 1 && 4 + BLOB * 4 / 3 + 2 < CODE_MAX, "backup code does not fit");
+static_assert(4 + (BLOB + FRIEND_BYTES + 2) / 3 * 4 + 1 <= CODE_MAX, "backup code does not fit");
 int Game::exportCode(char* o) const {
-  uint8_t b[BLOB + 2] = {}; Save a = store(); Album c = storeAlbum(); Profile d = storeProfile();
+  static uint8_t b[BLOB + FRIEND_BYTES + 2]; memset(b, 0, sizeof b);
+  Save a = store(); Album c = storeAlbum(); Profile d = storeProfile(); int len = BLOB;
+  if (friendN > MAX_PALS) { d.more = 1; d.crc = checksum(&d, offsetof(Profile, crc)); len += storeFriends(b + BLOB); }
   memcpy(b, &a, sizeof a); memcpy(b + sizeof a, &c, sizeof c); memcpy(b + sizeof a + sizeof c, &d, sizeof d);
   memcpy(o, "PBK-", 4); int n = 4;
-  for (int i = 0; i < BLOB; i += 3) {
+  for (int i = 0; i < len; i += 3) {
     uint32_t v = b[i] << 16 | b[i + 1] << 8 | b[i + 2];
     for (int k = 18; k >= 0; k -= 6) o[n++] = B64[v >> k & 63];
   }
   o[n] = 0;
   return n;
 }
-bool Game::importCode(const char* t) {
+bool Game::importCode(const char* t) {                // checks everything before changing anything
   static_assert(sizeof(Save) % 4 == 0 && sizeof(Album) % 4 == 0, "");
   while (*t == ' ') t++;
   if (strncmp(t, "PBK-", 4)) return false;
-  uint8_t b[BLOB + 3]; int n = 0, k = 0; uint32_t v = 0;
+  static uint8_t b[BLOB + FRIEND_BYTES + 6]; int n = 0, k = 0; uint32_t v = 0;
   for (t += 4; *t && *t != ' ' && *t != '\r' && *t != '\n'; t++) {
     const char* at = strchr(B64, *t);
-    if (!at || n >= BLOB + 2) return false;
+    if (!at || n >= BLOB + FRIEND_BYTES + 2) return false;
     v = v << 6 | (uint32_t)(at - B64);
-    if (++k == 4) { b[n++] = v >> 16; if (n < BLOB + 3) b[n++] = v >> 8; if (n < BLOB + 3) b[n++] = v; k = 0; v = 0; }
+    if (++k == 4) { b[n++] = v >> 16; b[n++] = v >> 8; b[n++] = v; k = 0; v = 0; }
   }
   if (k || n < BLOB) return false;
   Save a; Album c; Profile d;
   memcpy(&a, b, sizeof a); memcpy(&c, b + sizeof a, sizeof c); memcpy(&d, b + sizeof a + sizeof c, sizeof d);
-  if (!goodSave(a) || c.magic != ALBUM_MAGIC || c.crc != checksum(&c, offsetof(Album, crc))) return false;
-  if (!loadProfile(d)) return false;                  // checks everything before changing anything
+  if (!goodSave(a) || c.magic != ALBUM_MAGIC || c.crc != checksum(&c, offsetof(Album, crc)) || !goodProfile(d)) return false;
+  int size = d.more ? 12 + b[BLOB + 4] * (int)sizeof(Friend) : 0;
+  if (n < BLOB + size || n > BLOB + size + 2 || (size && !goodFriends(b + BLOB, size))) return false;
+  loadProfile(d);
+  if (size) loadFriends(b + BLOB, size); else keepPals(d);
   bool running = screen != SC_TITLE && screen != SC_CLOCK;
   uint16_t clk = s.clockMin; uint8_t mo = s.month, da = s.day;
   loadAlbum(c); load(a);
   if (running) { s.clockMin = clk; s.month = mo; s.day = da; } else askClock();
-  dirty = albumDirty = profDirty = true; secAcc = 0;
+  dirty = albumDirty = profDirty = friendsDirty = true; secAcc = 0;
   return true;
 }
 
@@ -1290,11 +1325,11 @@ void Game::drawGift() {
   center(gotKind == 1 ? HAT_NAMES[gotWhat] : gotKind == 2 ? SCENE_NAMES[gotWhat] : "A SNACK", 55);
 }
 void Game::drawFriends() {
-  if (!prof.palN) { center("NO FRIENDS YET", 20); center("CHOOSE MEET", 32); return; }
-  const Friend& f = prof.pals[page % prof.palN];
+  if (!friendN) { center("NO FRIENDS YET", 20); center("CHOOSE MEET", 32); return; }
+  const Friend& f = friends[page % friendN];
   center(nameText(f.name, f.species), 0); sprite(f.species, 6, 16, 0, tick / 14 % 2, true, f.coat); rect(0, 48, 44, 1, 1);
   text("YOU WON", 50, 18); num(f.wins, 104, 18); text("THEY WON", 50, 31); num(f.losses, 104, 31);
-  int x = num(page % prof.palN + 1, 52, 56); text("/", x, 56); num(prof.palN, x + 6, 56);
+  int x = num(page % friendN + 1, friendN > 99 ? 43 : 52, 56); text("/", x, 56); num(friendN, x + 6, 56);
 }
 void Game::drawTrophies() {
   int x = num(bits(prof.trophies), 90, 0); text("/16", x, 0); text("TROPHIES", 4, 0); rect(0, 9, 128, 1, 1);
@@ -1618,7 +1653,7 @@ void Game::render() {
     case SC_TRIP: drawList("EXPLORE", TRIP_ITEMS, 4); break;
     case SC_RECALL: drawList("OUT EXPLORING", RECALL_ITEMS, 2); center("IT COMES BACK WITH", 43); center("NOTHING IF CALLED", 53); break;
     case SC_SET: drawList("SETTINGS", SET_ITEMS, 8); break;
-    case SC_BOOK: drawList("BOOK", BOOK_ITEMS, 4); break;
+    case SC_BOOK: drawList("BOOK", BOOK_ITEMS, 4); if (friendN) num(friendN, 90, 27, list != 1); break;
     case SC_LOOK: drawList("DRESS UP", LOOK_ITEMS, 3); text(HAT_NAMES[prof.hat], 60, 15, list != 0); text(SCENE_NAMES[prof.scene], 60, 27, list != 1); center("HOLD TO CHANGE", 55); break;
     case SC_SCREEN: {
       static const char* const LIGHT[] = {"MEDIUM", "HIGH", "LOW"}; static const char* const SLEEP[] = {"30 SEC", "1 MIN", "15 SEC"};

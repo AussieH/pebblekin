@@ -31,6 +31,7 @@ async function addPet(){
  const g=instance.exports,mem=()=>new Uint8Array(g.memory.buffer);
  g._initialize?.();g.start(seed());{const k=KEYS[n]+'-id';let id=+localStorage[k]||0;if(!id){id=seed()|1;try{localStorage[k]=id>>>0}catch{}}g.setId(id)}
  try{const k=JSON.parse(localStorage[KEYS[n]+'-prof']||'null');if(k&&k.length===g.profSize()){mem().set(k,g.profBuf());g.loadProf()}}catch{}
+ try{const k=JSON.parse(localStorage[KEYS[n]+'-friends']||'null');if(k&&k.length<=3012){mem().set(k,g.folkBuf());g.loadFolk(k.length)}}catch{}
  try{const k=JSON.parse(localStorage[KEYS[n]+'-album']||'null');if(k&&k.length===g.albumSize()){mem().set(k,g.albumBuf());g.loadAlbum()}}catch{}
  try{const k=JSON.parse(localStorage[KEYS[n]]||'null');if(k&&k.length<=g.saveSize()){mem().set(k,g.saveBuf());g.load(k.length)}}catch{}
  const el=document.createElement('div');el.className='board';
@@ -51,10 +52,10 @@ $('two').onclick=addPet;
 $('mesh').onclick=()=>pets.forEach(p=>{if(p.g.listening())p.g.mesh(seed())});
 const myCode=()=>{const p=pets[0],g=p.g,n=g.exportCode();return new TextDecoder().decode(p.mem().slice(g.codeBuf(),g.codeBuf()+n))};
 $('backup').onclick=()=>{const on=pets[0].g.started();$('box').hidden=false;$('code').value=on?myCode():'';$('say').textContent=on?'This is the first pet, with its album and trophies. Copy it somewhere safe, or paste another code over it and load that.':'Paste a code to load it. To make one, set the clock on the first pet first.';$('code').focus();$('code').select()};
-$('load').onclick=()=>{const c=$('code').value.trim(),p=pets[0],old=p.g.started()?myCode():'',b=new TextEncoder().encode(c.slice(0,630));p.mem().set([...b,0],p.g.codeBuf());
+$('load').onclick=()=>{const c=$('code').value.trim(),p=pets[0],old=p.g.started()?myCode():'',b=new TextEncoder().encode(c.slice(0,p.g.codeMax()-1));p.mem().set([...b,0],p.g.codeBuf());
  if(p.g.importCode()){$('code').value=old;$('say').textContent=old?'Loaded. The box now has the code for the pet it replaced, in case you want it back.':'Loaded.'}else $('say').textContent='That code is damaged or from another version. Nothing changed.'};
 $('shut').onclick=()=>$('box').hidden=true;
-$('reset').onclick=()=>{if(confirm('Give up every pet and album here and start over?'))pets.forEach((p,i)=>{delete localStorage[KEYS[i]];delete localStorage[KEYS[i]+'-album'];delete localStorage[KEYS[i]+'-prof'];p.g.wipeAlbum();p.g.wipeProf();p.g.start(seed())})};
+$('reset').onclick=()=>{if(confirm('Give up every pet and album here and start over?'))pets.forEach((p,i)=>{delete localStorage[KEYS[i]];delete localStorage[KEYS[i]+'-album'];delete localStorage[KEYS[i]+'-prof'];delete localStorage[KEYS[i]+'-friends'];p.g.wipeAlbum();p.g.wipeProf();p.g.start(seed())})};
 let last=performance.now(),acc=0,sv=0;
 function loop(now){
  const dt=Math.min(now-last,200);last=now;
@@ -67,7 +68,7 @@ function loop(now){
   for(let y=0;y<64;y++)for(let x=0;x<128;x++){const o=(x+y*128)*4,on=m[a+x+(y>>3)*128]>>(y&7)&1;im.data[o]=on?214:4;im.data[o+1]=on?240:7;im.data[o+2]=on?255:10;im.data[o+3]=255}
   p.cx.putImageData(im,0,0);p.cx.canvas.style.opacity=[.85,1,.5][g.light()];
   p.led.classList.toggle('on',!!g.calling()&&now%1500<120);
-  if(now-sv>5000&&g.started()){g.save();g.saveAlbum();g.saveProf();try{localStorage[KEYS[i]+'-prof']=JSON.stringify([...p.mem().slice(g.profBuf(),g.profBuf()+g.profSize())]);localStorage[KEYS[i]+'-album']=JSON.stringify([...p.mem().slice(g.albumBuf(),g.albumBuf()+g.albumSize())]);localStorage[KEYS[i]]=JSON.stringify([...p.mem().slice(g.saveBuf(),g.saveBuf()+g.saveSize())])}catch{}}
+  if(now-sv>5000&&g.started()){g.save();g.saveAlbum();g.saveProf();try{const fn=g.saveFolk();localStorage[KEYS[i]+'-friends']=JSON.stringify([...p.mem().slice(g.folkBuf(),g.folkBuf()+fn)]);localStorage[KEYS[i]+'-prof']=JSON.stringify([...p.mem().slice(g.profBuf(),g.profBuf()+g.profSize())]);localStorage[KEYS[i]+'-album']=JSON.stringify([...p.mem().slice(g.albumBuf(),g.albumBuf()+g.albumSize())]);localStorage[KEYS[i]]=JSON.stringify([...p.mem().slice(g.saveBuf(),g.saveBuf()+g.saveSize())])}catch{}}
  });
  if(now-sv>5000)sv=now;
  requestAnimationFrame(loop)}

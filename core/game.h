@@ -48,16 +48,20 @@ static_assert(SP_COUNT <= 48, "album is full");
 
 // What belongs to the owner rather than the pet: trophies, prizes, friends and settings.
 constexpr uint32_t PROF_MAGIC = 0x50425031;           // "PBP1"
-constexpr int MAX_PALS = 10, HAT_COUNT = 8, SCENE_COUNT = 6, CODE_MAX = 520;
+constexpr int MAX_PALS = 10, HAT_COUNT = 8, SCENE_COUNT = 6;
 struct Friend { uint32_t id, name; uint8_t wins, losses, species, coat; };
 struct Profile {
   uint32_t magic, trophies;
   uint8_t hats, scenes, hat, scene;                   // owned (bits) and in use; 0 is always available
   uint8_t bright, sleepSel, streak, queueN;
   uint8_t queue[8];                                   // things to show: trophy, 0x40 + hat, 0x80 + scene
-  Friend pals[MAX_PALS]; uint8_t palN, spare[3];
+  Friend pals[MAX_PALS]; uint8_t palN;                // the latest few, as older versions kept them; see friends below
+  uint8_t more, spare[2];                             // in a backup code: 1 if the full friend list follows
   uint32_t crc;
 };
+// Everyone it has ever met, latest first. Saved as: magic (4) count (2) zero (2) | friends | checksum (4)
+constexpr uint32_t FRIEND_MAGIC = 0x50424631;         // "PBF1"
+constexpr int MAX_FRIENDS = 250, FRIEND_BYTES = 12 + MAX_FRIENDS * sizeof(Friend), CODE_MAX = 4500;
 enum Trophy : uint8_t { TR_HATCH, TR_WIN, TR_WINS10, TR_STREAK, TR_BOSS, TR_FRIEND, TR_FRIENDS5, TR_SHADOW, TR_POWER, TR_LIFE, TR_TRIPS, TR_TOYS, TR_DINOS, TR_GIANT, TR_EGG, TR_HOP, TR_COUNT };
 
 enum Screen : uint8_t {
@@ -99,7 +103,11 @@ class Game {
   Profile storeProfile() const;
   void clearProfile();
   bool takeProfileDirty() { bool d = profDirty; profDirty = false; return d; }
-  Profile prof = {PROF_MAGIC, 0, 0, 0, 0, 0, 0, 0, 0, 0, {}, {}, 0, {}, 0};
+  Profile prof = {PROF_MAGIC, 0, 0, 0, 0, 0, 0, 0, 0, 0, {}, {}, 0, 0, {}, 0};
+  int storeFriends(uint8_t* out) const;               // needs FRIEND_BYTES, returns the size used
+  bool loadFriends(const uint8_t* p, uint32_t n);     // after the profile
+  bool takeFriendsDirty() { bool d = friendsDirty; friendsDirty = false; return d; }
+  Friend friends[MAX_FRIENDS] = {}; uint8_t friendN = 0;
   int exportCode(char* out) const;                    // everything as text, needs CODE_MAX bytes
   bool importCode(const char* text);                  // false and no change if the code is damaged
   uint32_t sleepMs() const { return prof.sleepSel == 1 ? 60000 : prof.sleepSel == 2 ? 15000 : 30000; }
@@ -186,7 +194,8 @@ class Game {
   void drawStatus(); void drawAct(); void drawPlay(); void drawTrain(); void drawBattle();
   void drawClock(int x, int y);
 
-  bool profDirty = false, bBoss = false, bTeam = false;
+  void keepPals(const Profile& in);
+  bool friendsDirty = false, profDirty = false, bBoss = false, bTeam = false;
   uint8_t bStyle = 0, bZone = 50, bFeint = 0;
   int8_t nmRow = -1, nmPos = 0; uint8_t nmLen = 0, nmT = 0, nmLaps = 0; uint32_t nmWord = 0;
   uint32_t giftId = 0, lastGiftId = 0; uint16_t lastGift = 0; uint8_t giftKind = 0, giftWhat = 0, gotKind = 0, gotWhat = 0;

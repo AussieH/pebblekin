@@ -112,7 +112,7 @@ Two adults can choose **Meet > (a pet) > Make an egg**. If the other player agre
 ## Book
 
 - **Dino album**: every dinosaur and coat you have raised, and every wild one you have beaten
-- **Friends**: the last 10 pets you met, with your battle record against each
+- **Friends**: every pet you have greeted, battled or traded with, latest first, with your battle record against each. It holds 250, then forgets the one met longest ago
 - **Trophies**: 16 to earn
 
 All three survive new eggs. Boss wins, giant wins and every third trophy give a prize: one of 7 hats or 5 places to live. Put them on in **Settings > Dress up**.
@@ -133,7 +133,7 @@ Plug the board in, wake it, and open the serial monitor:
 
     .venv\Scripts\pio device monitor
 
-Type `backup` for a code that holds the pet, album, trophies and friends. Type `restore` and a code to load one; it first prints a code for the pet being replaced. The browser version has the same thing under **Backup code**, so a pet can move between the two.
+Type `backup` for a code that holds the pet, album, trophies and friends. Type `restore` and a code to load one; it first prints a code for the pet being replaced. The browser version has the same thing under **Backup code**, so a pet can move between the two. The code gets longer as you make friends, up to about 4,500 characters.
 
 Boards need the same version of the game to meet.
 

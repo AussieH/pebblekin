@@ -217,7 +217,12 @@ static void saveProfile() {
   Profile o = game.storeProfile();
   prefs.begin("pebblekin", false); prefs.putBytes("profile", &o, sizeof o); prefs.end();
 }
+static void saveFriends() {
+  static uint8_t o[FRIEND_BYTES]; size_t n = game.storeFriends(o);
+  prefs.begin("pebblekin", false); prefs.putBytes("friends", o, n); prefs.end();
+}
 static void saveExtras() {
+  if (game.takeFriendsDirty()) saveFriends();
   if (game.takeAlbumDirty()) saveAlbum();
   if (game.takeProfileDirty()) saveProfile();
 }
@@ -248,7 +253,7 @@ static void deepSleep() {
 // ---- Backup codes over USB: type "backup", or "restore" and a code
 static void printCode() { static char code[CODE_MAX]; game.exportCode(code); Serial.println(code); }
 static void serialWork() {
-  static char line[640]; static size_t n = 0;
+  static char line[CODE_MAX + 16]; static size_t n = 0;
   while (Serial.available()) {
     char c = Serial.read();
     if (c != '\n' && c != '\r') { if (n < sizeof line - 1) line[n++] = c; continue; }
@@ -279,6 +284,8 @@ void setup() {
   if (prefs.getBytes("album", &book, sizeof book) == sizeof book) game.loadAlbum(book);
   Profile own;
   if (prefs.getBytes("profile", &own, sizeof own) == sizeof own) game.loadProfile(own);
+  static uint8_t folk[FRIEND_BYTES]; size_t folkN = prefs.getBytes("friends", folk, sizeof folk);
+  if (folkN) game.loadFriends(folk, folkN);
   prefs.end();
 
   int64_t gone = nowMs() - rtcSeen;
@@ -298,7 +305,7 @@ void setup() {
     if (game.wantsCall()) blink();
     deepSleep();
   }
-  Serial.setRxBufferSize(1024);                      // room for a whole backup code
+  Serial.setRxBufferSize(CODE_MAX + 100);                     // room for a whole backup code
   Serial.begin(115200);
   if (!slept) radioSleep();
   prefs.begin("pebblekin", false);                   // a random name tag, so boards can tell each other apart
