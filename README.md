@@ -4,8 +4,6 @@ An original one-button virtual pet for the Heltec WiFi LoRa 32 V4. Little dinosa
 
 ## Screenshots
 
-Drawn by the game itself in the simulator, at the screen's real 128x64 pixels.
-
 | | | |
 |:-:|:-:|:-:|
 | ![Title screen](docs/title.png)<br>Title screen | ![A new hatchling](docs/hatch.png)<br>A new hatchling | ![Home, dressed up at the beach](docs/home.png)<br>Home, dressed up at the beach |
