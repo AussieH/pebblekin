@@ -163,7 +163,10 @@ The first flash replaces whatever is on the board, such as Meshtastic.
 
 A snap-together case, about 75 x 54 x 26 mm plus a strap loop, that fits either board. The files are in [`case/`](case).
 
-**These are version 2 files, checked on the computer but not printed yet.** A test print of version 1 fitted, but its button sat off-center and the antenna was only held once the case was shut. Version 2 changes both. Print the front shell and button first and try your board in them.
+> [!WARNING]
+> **The 3D print files are still a work in progress.** They may change, and parts may not fit yet.
+
+These are version 2 files, checked on the computer but not printed yet. A test print of version 1 fitted, but its button sat off-center and the antenna was only held once the case was shut. Version 2 changes both. Print the front shell and button first and try your board in them.
 
 | File | What it prints |
 |---|---|
