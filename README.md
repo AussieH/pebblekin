@@ -163,25 +163,25 @@ The first flash replaces whatever is on the board, such as Meshtastic.
 
 A snap-together case, about 75 x 54 x 26 mm plus a strap loop, that fits either board. The files are in [`case/`](case).
 
-**It is a new design: checked on the computer, but not yet proven on real boards.** Print the front shell first and try your board in it.
+**These are version 2 files, checked on the computer but not printed yet.** A test print of version 1 fitted, but its button sat off-center and the antenna was only held once the case was shut. Version 2 changes both. Print the front shell and button first and try your board in them.
 
 | File | What it prints |
 |---|---|
-| `1-shells-snap.3mf` | Front shell with its cream ring and orange footprint, back shell, antenna plug |
+| `1-shells-snap-v2.3mf` | Front shell with its cream ring and orange footprint, back shell, antenna plug |
 | `2-tray-snap.3mf` | Tray that holds the board and battery |
-| `3-button.3mf` | PRG button |
+| `3-button-v2.3mf` | PRG button |
 
 Use PLA or PETG, about 40 g in all. Keep the parts the way up they are in the files. Only the antenna plug needs supports. The files were made for a Bambu Lab X1 Carbon with several colours, but one colour works too.
 
-You also need a 915 MHz antenna with a U.FL (IPEX) plug, or a U.FL to SMA cable and an SMA antenna. The board must have **no header pins soldered on**.
+You also need a U.FL (IPEX) to SMA bulkhead cable and a 915 MHz SMA antenna (SMA, not RP-SMA), or an inside 915 MHz antenna with a U.FL plug. The board must have **no header pins soldered on**.
 
 ### Put it together
 
-1. Lay the front shell face down and drop the button in from behind. It should slide freely.
-2. Press the antenna plug onto the board until it clicks.
-3. Lay the board in, screen down, USB socket first.
-4. Lay the tray over it, with the battery socket showing beside the USB end.
-5. Sit the printed plug in the antenna hole, or the SMA socket in its place.
+1. Push the SMA socket out through the round hole in the back shell from inside, and tighten its nut outside. For an inside antenna, push the printed plug into the hole from outside instead.
+2. Lay the front shell face down and drop the button in from behind. It should slide freely.
+3. Press the antenna's U.FL plug onto the board until it clicks. The cable joins the board to the back shell, so keep them close together.
+4. Lay the board in, screen down, USB socket first.
+5. Lay the tray over it, with the battery socket showing beside the USB end.
 6. Add the battery, if you are using one (see below). USB power works without it.
 7. Check that no wire crosses a clip, a post or the edge, then press the back on until all six clips click.
 
@@ -189,7 +189,7 @@ To open it, twist a coin gently in the slot on the lower edge. A paper clip thro
 
 ### Battery
 
-The bay is sized for a replacement PS4 controller pack (for the CUH-ZCT1), up to about 56 x 36 x 9.2 mm. Packs vary, so measure yours. The board has an SH1.25 2-pin socket, so you will probably need an adapter lead.
+The bay is sized for a replacement PS4 controller pack (for the CUH-ZCT1), up to about 56 x 36 x 9.2 mm. Packs vary, so measure yours. With an SMA socket fitted, a pack of about 8 mm or less leaves it room. The board has an SH1.25 2-pin socket, so you will probably need an adapter lead.
 
 - **Check + and - with a multimeter, through the adapter, against the marks on the board before plugging in.** Swapped wires can burn the board or start a fire.
 - Use a single-cell 3.7 V lithium pack with a built-in protection circuit.
