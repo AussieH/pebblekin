@@ -151,3 +151,7 @@ The first flash replaces whatever is on the board, such as Meshtastic.
 - `tools/test.py` all tests plus `build/screens.png`
 
 First time: `python -m venv .venv`, then `.venv\Scripts\pip install platformio ziglang pillow`. Run the tools with `.venv\Scripts\python`. Timings are at the top of `core/game.h`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
