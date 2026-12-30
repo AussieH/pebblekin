@@ -402,7 +402,7 @@ void Tester::shots() {
     for (auto& r : big) { for (uint8_t v : r) fputc(v ? '0' : '1', o); fputc('\n', o); }
     fclose(o);
   }
-  Tester& t = *this; g.battery = 80; g.newGame(3); t.run(40); t.shot("01title"); t.tap(); t.shot("02clock");
+  Tester& t = *this; g.battery = 80; g.newGame(3); t.run(40); t.shot("01title"); t.run(65); t.shot("01title2"); t.tap(); t.shot("02clock");
   t.start(3, 10); t.shot("03geode"); g.pat(); g.goHome(); g.s.stageMin = 2; g.seconds(60); t.run(30); t.shot("04hatch"); t.run(50); t.shot("05hatched"); t.settle();
   t.shot("06baby"); t.as(ST_CHILD, SP_QUIBBLE); t.run(10); t.shot("07child"); t.tap(); t.shot("08menu"); t.tap(); t.tap(); t.tap(); t.shot("09menu");
   t.menu(0); t.shot("10feed"); t.hold(); t.run(12); t.shot("11eat"); t.settle();

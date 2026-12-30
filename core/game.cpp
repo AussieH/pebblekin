@@ -1593,8 +1593,10 @@ void Game::render() {
   memset(fb, 0, sizeof fb);
   switch (screen) {
     case SC_TITLE:
-      center("PEBBLEKIN", 4, 1, 2);
-      sprite(tick / 60 % 2 ? SP_NIB : SP_EGG, 48, 20, tick % 60 < 6 ? 1 : 0, tick / 14 % 2);
+      center("PEBBLEKIN", 2, 1, 2);
+      for (int j = 0; j < (int)(sizeof LOGO / sizeof *LOGO); j++) for (int i = 0; i < 17; i++) if (LOGO[j] >> (31 - i) & 1) px(55 + i, 23 + j, 1);
+      text("TEATIME", 77, 26); text("SOFTWARE", 77, 36);
+      sprite(tick / 60 % 2 ? SP_NIB : SP_EGG, 10, 19, tick % 60 < 6 ? 1 : 0, tick / 14 % 2);
       if (tick / 15 % 2) center("PRESS TO START", 56);
       break;
     case SC_CLOCK: {
