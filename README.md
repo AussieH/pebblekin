@@ -2,6 +2,17 @@
 
 An original one-button virtual pet for the Heltec WiFi LoRa 32 V4. Little dinosaurs hatch, grow, train, battle, meet pets on other boards and one day go home to the hills.
 
+## Screenshots
+
+Drawn by the game itself in the simulator, at the screen's real 128x64 pixels.
+
+| | | |
+|:-:|:-:|:-:|
+| ![Title screen](docs/title.png)<br>Title screen | ![A new hatchling](docs/hatch.png)<br>A new hatchling | ![Home, dressed up at the beach](docs/home.png)<br>Home, dressed up at the beach |
+| ![The one-button menu](docs/menu.png)<br>The one-button menu | ![Hop mini-game](docs/hop.png)<br>Hop mini-game | ![Boss battle](docs/boss.png)<br>Boss battle |
+| ![Finding pets on other boards](docs/meet.png)<br>Finding pets on other boards | ![Two boards against a giant](docs/giant.png)<br>Two boards against a giant | ![Listening for MeshCore messages](docs/mesh.png)<br>Listening for MeshCore messages |
+| ![A gift from the mesh](docs/gift.png)<br>A gift from the mesh | ![Dino album](docs/album.png)<br>Dino album | ![Trophies](docs/trophies.png)<br>Trophies |
+
 ## Controls (PRG button)
 
 - **Press**: next item, or jump / strike / block in the mini-games
@@ -74,6 +85,10 @@ There are 30 dinosaurs: 24 you can raise and 6 wild ones to battle. Each egg als
 | More slip-ups, power 30+ | Basalhorn, Shaleram or Gneissaw |
 | More slip-ups, weight 25+ | Bouldoze, Loambelly or Tarnback |
 | Anything else | Slateback, Rubblefin or Crookneck |
+
+The egg and every dinosaur in every coat:
+
+![All dinosaurs and coats](docs/coats.png)
 
 ## Personalities
 
@@ -149,6 +164,7 @@ The first flash replaces whatever is on the board, such as Meshtastic.
 - `sim/pebblekin.html` playable browser version, rebuilt by `tools/build_sim.py`
 - `sim/board/` a pretend board, so the tests also run the real `src/main.cpp`
 - `tools/test.py` all tests plus `build/screens.png`
+- `tools/make_screens.py` the pictures in `docs/`, from the screens the tests save
 
 First time: `python -m venv .venv`, then `.venv\Scripts\pip install platformio ziglang pillow`. Run the tools with `.venv\Scripts\python`. Timings are at the top of `core/game.h`.
 
