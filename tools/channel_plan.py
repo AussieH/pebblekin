@@ -17,9 +17,10 @@ import re, os
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main.cpp"), encoding="utf-8").read()
 f = float(re.search(r"FREQ_MHZ = ([\d.]+)", src).group(1)); sync = re.search(r"SYNC_WORD = (0x\w+)", src)
 print(f"firmware: {f} MHz, gap {gap(f):.3f} MHz, sync {sync and sync.group(1)}")
-# Listening to MeshCore: right channel, and only one place in the whole program that can transmit
-mesh = tuple(re.search(n + r" = ([\w.]+)", src).group(1) for n in ("MESH_MHZ", "MESH_KHZ", "MESH_SF", "MESH_SYNC"))
+# Listening to the meshes: right channels, and only one place in the whole program that can transmit
+def tuned(k): return tuple(re.search(rf"\b{k}_{n}" + r" = ([\w.]+)", src).group(1) for n in ("MHZ", "KHZ", "SF", "SYNC"))
+core, tastic = tuned("MESH"), tuned("TASTIC"); fast = next(u for u in used if u[0] == "Meshtastic LongFast")
 sends = src.count("ransmit("); listen = src[src.index("static void meshWork()"):src.index("static void radioWork()")]
-print("mesh listening:", mesh, "transmit calls:", sends)
-if mesh != ("910.525", "62.5", "7", "0x12") or sends != 1 or "ransmit" in listen: raise SystemExit("mesh listening is set up wrong")
+print("listening to MeshCore:", core, "Meshtastic:", tastic, "transmit calls:", sends)
+if core != ("910.525", "62.5", "7", "0x12") or (float(tastic[0]), float(tastic[1])) != fast[1:] or tastic[2:] != ("11", "0x2B") or sends != 1 or "ransmit" in listen: raise SystemExit("mesh listening is set up wrong")
 raise SystemExit(0 if gap(f) >= 0.5 and sync and int(sync.group(1), 16) not in (0x12, 0x2B, 0x34) else 1)

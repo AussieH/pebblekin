@@ -1046,12 +1046,12 @@ void Game::drawLoot() {
 }
 
 // ---------------------------------------------------------------- gifts from the mesh
-// Listens for MeshCore traffic and never answers it. Messages are encrypted; only the packet type,
-// which travels in the clear, is looked at. The rest becomes a fingerprint to spot repeats.
+// Listens to MeshCore and Meshtastic in turn and never answers. Messages are encrypted and stay that way:
+// only the part that travels in the clear is looked at, and it becomes a fingerprint to spot repeats.
 void Game::startListen() {
   if (s.meshN >= MESH_GIFTS) { note("ALL GIFTS FOUND", "TRY TOMORROW"); return; }
   open(SC_LISTEN); radioOk = true; meeting = false; listening = true; outReady = false;
-  listenMin = MESH_LISTEN; heardN = 0;
+  listenMin = MESH_LISTEN; heardN = 0; tastic = false;
 }
 
 bool Game::gotMesh(const uint8_t* p, int len) {
@@ -1064,17 +1064,34 @@ bool Game::gotMesh(const uint8_t* p, int len) {
   if (size == 4 || path > 64 || len - at < (type == 2 ? 20 : 19)) return false;  // too short to hold a message
   uint32_t h = 2166136261u ^ type;                    // the path is left out: it grows at every repeater
   for (int i = at; i < len; i++) h = (h ^ p[i]) * 16777619u;
+  return heardNew(h, route < 2 ? p[at - 1 - path] & 63 : -1);  // flooded: one entry per repeater so far. Direct: the way ahead, so no telling
+}
+
+// Every packet starts with to (4) from (4) id (4) flags channel next relay. What kind it is stays encrypted, so all count.
+bool Game::gotTastic(const uint8_t* p, int len) {
+  if (!listening || len <= 16 || !get32(p + 4) || !get32(p + 8)) return false;
+  uint32_t h = 2166136261u;                           // sender and id stay the same at every relay
+  for (int i = 4; i < 12; i++) h = (h ^ p[i]) * 16777619u;
+  int start = p[12] >> 5, left = p[12] & 7;           // hops allowed at the start, and still left
+  return heardNew(h, start && start >= left ? start - left : -1);
+}
+
+bool Game::heardNew(uint32_t h, int hops) {
   if (!h) h = 1;
   for (uint32_t k : heard) if (k == h) return false;
   heard[heardAt] = h; heardAt = (heardAt + 1) % 16;
   if (heardN < 999) heardN++;
-  if (!s.meshRest && !s.loot && s.meshN < MESH_GIFTS) meshGift();
+  if (!s.meshRest && !s.loot && s.meshN < MESH_GIFTS) meshGift(hops);
   return true;
 }
 
 // Uses the loot slot, so the light blinks until it is opened: 5 snack, 6 toy, 7 cheer, 8 parcel
-void Game::meshGift() {
-  int r = rnd(100), kind = r < 50 ? 5 : r < 70 ? 6 : r < 92 ? 7 : 8, what = 0;
+// The farther it came, the better: each hop, up to 6, moves odds from snacks and cheers to toys and parcels.
+void Game::meshGift(int hops) {
+  int far = hops < 0 ? 0 : imin(hops, 6), r = rnd(100), what = 0;
+  int snack = 50 - 6 * far, toy = snack + 20 + 4 * far, cheer = toy + 22 - 2 * far;
+  int kind = r < snack ? 5 : r < toy ? 6 : r < cheer ? 7 : 8;
+  giftHops = hops;
   if (kind == 6 && s.toys == 255) kind = 5;
   if (kind == 5) s.snacks = clampU(s.snacks + 1, 9);
   else if (kind == 6) { what = rnd(8); while (s.toys >> what & 1) what = (what + 1) % 8; s.toys |= 1 << what; }
@@ -1087,11 +1104,15 @@ void Game::drawMeshGift() {
   int kind = s.loot >> 4, what = s.loot & 15, t = actT, y = imin(t * 2 - 12, 35);
   if (t >= 24) center("A GIFT FROM THE MESH", 0);
   rect(0, 45, 128, 1, 1); me(34, 13, t > 24 ? 2 : 0, tick / 8 % 2);
-  if (t < 60) {                                       // floats down on a leaf, lands, wobbles
-    int x = 88 + (t > 24 && t < 60 ? t / 3 % 2 : 0);
+  if (t < 75) {                                       // floats down on a leaf, lands, wobbles
+    int x = 88 + (t > 24 ? t / 3 % 2 : 0);
     box(x, y, 13, 10); rect(x + 6, y, 1, 10, 1); rect(x, y + 4, 13, 1, 1);
     if (t < 24) { line(x, y, x + 3, y - 7); line(x + 12, y, x + 9, y - 7); rect(x - 1, y - 9, 15, 2, 1); }
-    else { rect(x + 3, y - 2, 3, 2, 1); rect(x + 7, y - 2, 3, 2, 1); }
+    else {
+      rect(x + 3, y - 2, 3, 2, 1); rect(x + 7, y - 2, 3, 2, 1);
+      if (!giftHops) center("FROM CLOSE BY", 52);
+      else if (giftHops > 0) { text("FROM", 16, 52); int e = num(giftHops, 46, 52); text(giftHops == 1 ? "HOP AWAY" : "HOPS AWAY", e + 6, 52); }
+    }
     return;
   }
   if (kind == 6) icon(*TOY_ICONS[what & 7], 90, 34); else icon(kind == 5 ? IC_SNACK : kind == 7 ? IC_HEART : IC_SPARK, 90, 34);
@@ -1100,7 +1121,7 @@ void Game::drawMeshGift() {
 
 void Game::drawListen() {
   if (!radioOk) { center("RADIO PROBLEM", 20); center("HOLD: BACK", 50); return; }
-  center("LISTENING FOR MESH", 0);
+  center(tastic ? "LISTENING: MESHTASTIC" : "LISTENING: MESHCORE", 0);
   me(48, 9, s.asleep ? 1 : 0, tick / 14 % 2);
   int r = 3 - tick / 8 % 4;                           // waves come in, none go out
   for (int k = r; k < 3; k++) { rect(88 + k * 7, 23 - k * 3, 2, 6 + k * 6, 1); rect(38 - k * 7, 23 - k * 3, 2, 6 + k * 6, 1); }
@@ -1666,7 +1687,7 @@ void Game::render() {
     case SC_NAME: drawName(); break;
     case SC_CONFIRM: drawList("GIVE UP THIS PET?", CONFIRM_ITEMS, 2); center("CANNOT BE UNDONE", 48); break;
     case SC_STATUS: drawStatus(); break;
-    case SC_RADIO: drawList("MEET", RADIO_ITEMS, 3); center(list == 1 ? "LISTENS TO MESHCORE" : "ANTENNA ATTACHED?", 54); break;
+    case SC_RADIO: drawList("MEET", RADIO_ITEMS, 3); center(list == 1 ? "MESHCORE + MESHTASTIC" : "ANTENNA ATTACHED?", 54); break;
     case SC_LISTEN: drawListen(); break;
     case SC_MEET: drawMeet(); break;
     case SC_PICK: drawList(nameText(pal.name, pal.species), PICK_ITEMS, 6); break;

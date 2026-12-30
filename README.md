@@ -1,6 +1,6 @@
 # Pebblekin
 
-An original one-button virtual pet for the Heltec WiFi LoRa 32 V4. Little dinosaurs hatch, grow, train, battle, meet pets on other boards and one day go home to the hills.
+An original one-button virtual pet for the Heltec WiFi LoRa 32 V4 and V3. Little dinosaurs hatch, grow, train, battle, meet pets on other boards and one day go home to the hills.
 
 ## Screenshots
 
@@ -8,7 +8,7 @@ An original one-button virtual pet for the Heltec WiFi LoRa 32 V4. Little dinosa
 |:-:|:-:|:-:|
 | ![Title screen](docs/title.png)<br>Title screen | ![A new hatchling](docs/hatch.png)<br>A new hatchling | ![Home, dressed up at the beach](docs/home.png)<br>Home, dressed up at the beach |
 | ![The one-button menu](docs/menu.png)<br>The one-button menu | ![Hop mini-game](docs/hop.png)<br>Hop mini-game | ![Boss battle](docs/boss.png)<br>Boss battle |
-| ![Finding pets on other boards](docs/meet.png)<br>Finding pets on other boards | ![Two boards against a giant](docs/giant.png)<br>Two boards against a giant | ![Listening for MeshCore messages](docs/mesh.png)<br>Listening for MeshCore messages |
+| ![Finding pets on other boards](docs/meet.png)<br>Finding pets on other boards | ![Two boards against a giant](docs/giant.png)<br>Two boards against a giant | ![Listening to nearby meshes](docs/mesh.png)<br>Listening to nearby meshes |
 | ![A gift from the mesh](docs/gift.png)<br>A gift from the mesh | ![Dino album](docs/album.png)<br>Dino album | ![Trophies](docs/trophies.png)<br>Trophies |
 
 ## Controls (PRG button)
@@ -50,20 +50,28 @@ To stay out of the way of Meshtastic and MeshCore it:
 - listens before every send and waits if the channel is busy
 - sends about 0.1 s at low power every 1.5 to 3 seconds, or about once a second while greeting, battling or sending something, and only after you choose Meet
 
-Mesh gifts, below, tune to MeshCore's own channel but only ever receive.
+Mesh gifts, below, tune to the meshes' own channels but only ever receive.
 
 The band is shared, so a mesh that someone has moved onto 917 MHz by hand could still overlap.
 
 ## Gifts from the mesh
 
-**Meet > Mesh gifts** listens for MeshCore messages passing by. When one is heard, a parcel drops for your pet: a snack, a toy, a cheerful hello, or now and then a hat or place.
+**Meet > Mesh gifts** listens for MeshCore and Meshtastic traffic passing by. When something is heard, a parcel drops for your pet: a snack, a toy, a cheerful hello, or now and then a hat or place.
 
 - It never transmits, so nodes on the mesh cannot tell it is there. The tests check this.
-- It does not read messages, which are encrypted. It looks only at the packet type and keeps a fingerprint in memory to ignore repeats of the same message.
-- Direct and channel messages count. Adverts and other mesh traffic do not.
-- Gifts are at least 10 minutes apart, up to 8 a day. One waits at a time, and the LED blinks until you open it. A gift that comes at night opens in the morning.
+- It does not decrypt or read anything. It looks only at the part of a packet that travels in the clear, and keeps a fingerprint in memory to ignore repeats.
+- From MeshCore, only direct and channel messages count. Meshtastic keeps the kind of packet encrypted, so anything counts, including positions and telemetry.
+- The farther a message has come, the better the odds. From close by, about 1 gift in 4 is a toy or a parcel with a hat or place; from 6 or more hops away, about 3 in 4. The screen shows the hops. Hops are not miles, but they are the only distance a packet shows openly. MeshCore messages sent along a known route do not show how far they have come, so they get the close-by odds.
+- The radio can hear one mesh at a time, so it takes turns, 15 seconds each. The screen shows which. It misses what is sent during the other one's turn.
+- Gifts are at least 10 minutes apart, up to 8 a day from both together. One waits at a time, and the LED blinks until you open it. A gift that comes at night opens in the morning.
 - The screen turns off as usual while it keeps listening. It stops after 2 hours, when all 8 are found, or when you hold the button. The board stays awake the whole time, so this uses far more battery than normal play.
-- It uses MeshCore's US and Canada settings: 910.525 MHz, 62.5 kHz, SF7. If your local mesh uses others, change the `MESH_` values in `src/main.cpp`, and the matching check in `tools/channel_plan.py`.
+
+| US and Canada settings | Frequency | Bandwidth | SF |
+|---|---|---|---|
+| MeshCore | 910.525 MHz | 62.5 kHz | 7 |
+| Meshtastic LongFast, its default | 906.875 MHz | 250 kHz | 11 |
+
+If your local mesh uses others, change the `MESH_` or `TASTIC_` values in `src/main.cpp`, and the matching check in `tools/channel_plan.py`.
 
 ## Dinosaurs and coats
 
@@ -133,6 +141,8 @@ Plug the board in, wake it, and open the serial monitor:
 
     .venv\Scripts\pio device monitor
 
+A V3 cannot tell that a computer is connected, so it sleeps as usual: press PRG first, then type.
+
 Type `backup` for a code that holds the pet, album, trophies and friends. Type `restore` and a code to load one; it first prints a code for the pet being replaced. The browser version has the same thing under **Backup code**, so a pet can move between the two. The code gets longer as you make friends, up to about 4,500 characters.
 
 Boards need the same version of the game to meet.
@@ -141,9 +151,11 @@ Boards need the same version of the game to meet.
 
 Connect the board by USB-C, then from this folder:
 
-    .venv\Scripts\pio run -t upload
+    .venv\Scripts\pio run -e heltec_v4 -t upload
 
-If no port is found, the board is probably asleep: hold PRG, tap RST, release PRG, then upload again. Tap RST afterwards.
+For a V3, use `heltec_v3` instead. The two can meet each other. With both plugged in, add `--upload-port` and the right port.
+
+If no port is found on a V4, the board is probably asleep: hold PRG, tap RST, release PRG, then upload again. Tap RST afterwards.
 
 The first flash replaces whatever is on the board, such as Meshtastic.
 
@@ -152,7 +164,7 @@ The first flash replaces whatever is on the board, such as Meshtastic.
 - The screen turns off after 30 seconds unless you change it in Settings. Press PRG to wake it. On battery the board deep sleeps and checks the pet every 5 minutes, or every 30 seconds while it is calling.
 - There is no battery-backed clock. After a full power loss it asks for the time and carries on from the last save. The internal clock can drift by minutes over several days; fix it in Settings.
 - The LoRa radio sleeps except while meeting pets or listening for mesh gifts.
-- Pins are for the standard V4 (ESP32-S3R2). The R8 variant reportedly moves OLED power to GPIO40 and the LED to GPIO46; try `-D PIN_VEXT=40 -D PIN_LED=46` and check its schematic, including the battery control pin (`PIN_BAT_CTRL`).
+- Pins are for the V3 and the standard V4 (ESP32-S3R2). The V4's R8 variant reportedly moves OLED power to GPIO40 and the LED to GPIO46; try `-D PIN_VEXT=40 -D PIN_LED=46` and check its schematic, including the battery control pin (`PIN_BAT_CTRL`).
 
 ## Working on it
 

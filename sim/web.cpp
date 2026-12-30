@@ -5,7 +5,11 @@ static Game g; static Save io;
 #define API(n) extern "C" __attribute__((export_name(#n)))
 API(start) void start(uint32_t seed) { g.newGame(seed); g.battery = 80; }
 API(screen) uint8_t* screen() { return g.fb; }
-API(frame) void frame(uint32_t ms, int b) { g.frame(ms, b); g.render(); }
+API(frame) void frame(uint32_t ms, int b) {
+  static uint32_t turn = 0; turn += ms;               // the board takes turns the same way
+  if (turn > 15000) { turn = 0; g.tastic = !g.tastic; }
+  g.frame(ms, b); g.render();
+}
 API(seconds) void seconds(uint32_t n) { g.seconds(n); }
 API(calling) int calling() { return g.wantsCall(); }
 API(saveBuf) uint8_t* saveBuf() { return (uint8_t*)&io; }
@@ -19,8 +23,9 @@ API(send) int send() { return g.takePacket(pkt); }
 API(receive) void receive(int rssi) { g.gotPacket(pkt, PACKET, rssi); }
 API(packetSize) int packetSize() { return PACKET; }
 API(listening) int listening() { return g.meshOn(); }
-API(mesh) void mesh(uint32_t n) {                     // a made-up channel message, for trying it out
-  uint8_t m[21] = {5 << 2 | 1, 0, 0x11}; memcpy(m + 5, &n, 4); g.gotMesh(m, sizeof m);
+API(mesh) void mesh(uint32_t n) {                     // a made-up message from the mesh it is tuned to, for trying it out
+  if (g.tastic) { uint8_t t[20] = {255, 255, 255, 255, 1}; t[12] = 7 << 5 | (7 - n % 7); memcpy(t + 8, &n, 4); g.gotTastic(t, sizeof t); return; }
+  uint8_t m[30] = {5 << 2 | 1}; m[1] = n % 7; memcpy(m + 10, &n, 4); g.gotMesh(m, sizeof m);
 }
 static Album book;
 API(albumBuf) uint8_t* albumBuf() { return (uint8_t*)&book; }

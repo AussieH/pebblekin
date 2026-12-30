@@ -78,7 +78,7 @@ enum Dare : uint8_t { DARE_BATTLE, DARE_EGG, DARE_TEAM };
 struct Peer { uint32_t id; uint32_t age; uint8_t species, power; int8_t rssi; uint8_t coat, nature; uint32_t name; };
 constexpr int MAX_PEERS = 4;
 
-// Gifts from passing MeshCore messages: at most this many a day, this many minutes apart.
+// Gifts from passing MeshCore and Meshtastic traffic: at most this many a day, this many minutes apart.
 constexpr uint8_t MESH_GIFTS = 8, MESH_REST = 10, MESH_LISTEN = 120;
 
 enum Coat : uint8_t { CT_PLAIN, CT_SPOTS, CT_STRIPES, CT_BANDS, CT_SPECKLES, CT_SADDLE, CT_CHEVRONS, CT_SOCKS, CT_PATCHES, CT_SHADOW, CT_FROST, CT_BLOOM, CT_SUNNY, CT_EMBER, COAT_COUNT };  // at most 16
@@ -131,9 +131,11 @@ class Game {
   bool radioOn() const { return meeting; }
   bool takePacket(uint8_t* out);                      // true if there is something to send now
   void gotPacket(const uint8_t* in, int len, int rssi);
-  // MeshCore, receive only: while this is true radioOn() is false, so takePacket() has nothing to send
+  // MeshCore and Meshtastic, receive only: while this is true radioOn() is false, so takePacket() has nothing to send
   bool meshOn() const { return listening; }
-  bool gotMesh(const uint8_t* in, int len);           // true if it was a message not heard before
+  bool gotMesh(const uint8_t* in, int len);           // MeshCore: true if it was a message not heard before
+  bool gotTastic(const uint8_t* in, int len);         // Meshtastic: true if it was a packet not heard before
+  bool tastic = false;                                // which of the two the radio is tuned to now
   uint32_t myId = 1;
   bool radioOk = true;
 
@@ -172,7 +174,7 @@ class Game {
   void record(uint8_t species, uint8_t coat); void nextPage(); void drawAlbum();
   void stepMeet(uint32_t ms);
   void befriend(const Peer& p);
-  void drawMeet(); void startListen(); void meshGift(); void drawListen(); void drawMeshGift();
+  void drawMeet(); void startListen(); void meshGift(int hops); bool heardNew(uint32_t h, int hops); void drawListen(); void drawMeshGift();
   // drawing
   void px(int x, int y, int c);
   void rect(int x, int y, int w, int h, int c);
@@ -200,6 +202,7 @@ class Game {
   int8_t nmRow = -1, nmPos = 0; uint8_t nmLen = 0, nmT = 0, nmLaps = 0; uint32_t nmWord = 0;
   uint32_t giftId = 0, lastGiftId = 0; uint16_t lastGift = 0; uint8_t giftKind = 0, giftWhat = 0, gotKind = 0, gotWhat = 0;
   bool albumDirty = false, meeting = false, listening = false;
+  int8_t giftHops = -1;                               // how far the waiting gift came, -1 unknown
   uint8_t listenMin = 0, heardAt = 0; uint16_t heardN = 0; uint32_t heard[16] = {};  // fingerprints only, never contents
   bool dirty = false, down = false, eaten = false, clockThenHome = true;
   uint32_t secAcc = 0, msAcc = 0, holdMs = 0, idleMs = 0, tick = 0;

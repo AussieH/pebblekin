@@ -5,10 +5,10 @@ os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.makedi
 exe = os.path.abspath("build/tests.exe" if os.name == "nt" else "build/tests")
 zig = [sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O1", "-Wall", "-fsanitize=undefined", "-Icore"]
 fake = os.path.abspath("build/board_test.exe" if os.name == "nt" else "build/board_test")
-jobs = [subprocess.Popen(zig + a) for a in (["sim/tests.cpp", "core/game.cpp", "-o", exe], ["-Isim/board", "-Dprivate=public", "sim/board_test.cpp", "core/game.cpp", "-o", fake])]
+jobs = [subprocess.Popen(zig + a) for a in (["sim/tests.cpp", "core/game.cpp", "-o", exe], ["-Isim/board", "-Dprivate=public", "sim/board_test.cpp", "core/game.cpp", "-o", fake], ["-Isim/board", "-Dprivate=public", "-DHELTEC_V3", "sim/board_test.cpp", "core/game.cpp", "-o", fake.replace("board_test", "board_v3")])]
 if any([j.wait() for j in jobs]): sys.exit("build failed")
 runs = [(n, subprocess.Popen([exe, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in ("rules", "lives", "balance", "meet", "duel", "storm", "extras", "gameplay", "together", "mesh", "shots", "11", "22", "33")]
-runs.append(("board", subprocess.Popen([fake], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+for n, f in (("board V4", fake), ("board V3", fake.replace("board_test", "board_v3"))): runs.append((n, subprocess.Popen([f], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
 bad = 0
 for n, p in runs:
     try: out = p.communicate(timeout=60)[0]

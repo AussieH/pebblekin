@@ -1,4 +1,4 @@
-// Heltec WiFi LoRa 32 V4 layer: OLED, PRG button, LED, battery, sleep and saves.
+// Heltec WiFi LoRa 32 V4 and V3 layer: OLED, PRG button, LED, battery, sleep and saves.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <RadioLib.h>
@@ -19,7 +19,7 @@
 #define PIN_LED 35
 #endif
 #ifndef PIN_BAT_CTRL
-#define PIN_BAT_CTRL 37  // high = battery divider connected
+#define PIN_BAT_CTRL 37  // battery divider switch
 #endif
 constexpr int PIN_BTN = 0, PIN_SDA = 17, PIN_SCL = 18, PIN_OLED_RST = 21, PIN_BAT = 1;
 constexpr int LORA_NSS = 8, LORA_SCK = 9, LORA_MOSI = 10, LORA_MISO = 11, LORA_RST = 12, LORA_BUSY = 13;
@@ -29,11 +29,20 @@ constexpr int FEM_POWER = 7, FEM_ENABLE = 2, FEM_RX_TX = 5, FEM_PA = 46;
 // Meshtastic and MeshCore channel; run tools/channel_plan.py before changing it.
 constexpr float FREQ_MHZ = 917.0, WIDTH_KHZ = 500.0;
 constexpr uint8_t SYNC_WORD = 0x6D;                  // not Meshtastic 0x2B, MeshCore 0x12 or LoRaWAN 0x34
+#ifdef HELTEC_V3
+constexpr bool HAS_FEM = false;                      // no amplifier, so the chip does the work itself
+constexpr int CHIP_DBM = 14;
+#else
+constexpr bool HAS_FEM = true;
 constexpr int CHIP_DBM = 5;                          // the amplifier may add about 11 dB on V4.3 boards
+#endif
 constexpr float BUSY_DBM = -85;                      // anything louder than this means wait
-// MeshCore's US/Canada settings, for listening only. Nothing is ever sent here.
+// MeshCore's US/Canada settings and Meshtastic's US default, LongFast. For listening only: nothing is ever sent here.
 constexpr float MESH_MHZ = 910.525, MESH_KHZ = 62.5;
 constexpr uint8_t MESH_SF = 7, MESH_SYNC = 0x12;
+constexpr float TASTIC_MHZ = 906.875, TASTIC_KHZ = 250;
+constexpr uint8_t TASTIC_SF = 11, TASTIC_SYNC = 0x2B;
+constexpr uint32_t MESH_TURN_MS = 15000;             // the radio hears one at a time, so they take turns
 constexpr uint8_t OLED_ADDR = 0x3C;
 constexpr uint32_t CHECK_S = 300, CALL_S = 30;       // timer wake-ups: content / needs you
 
@@ -86,11 +95,15 @@ static void oledOff() {
 
 // ---- small jobs
 static void readBattery() {
-  pinMode(PIN_BAT_CTRL, OUTPUT); digitalWrite(PIN_BAT_CTRL, HIGH); delay(5);
+  int on = HIGH;
+#ifdef HELTEC_V3
+  pinMode(PIN_BAT_CTRL, INPUT); delay(1); on = !digitalRead(PIN_BAT_CTRL);  // V3.2 turned this switch around; at rest it is off
+#endif
+  pinMode(PIN_BAT_CTRL, OUTPUT); digitalWrite(PIN_BAT_CTRL, on); delay(5);
   analogSetPinAttenuation(PIN_BAT, ADC_2_5db);
   uint32_t mv = 0;
   for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_BAT);
-  digitalWrite(PIN_BAT_CTRL, LOW);
+  digitalWrite(PIN_BAT_CTRL, !on);
   int v = mv / 8 * 49 / 10;                          // 4.9 : 1 divider
   static const int curve[][2] = {{3300, 0}, {3600, 10}, {3700, 25}, {3800, 50}, {3950, 75}, {4150, 100}};
   if (v < 2800) { game.battery = -1; return; }
@@ -105,8 +118,7 @@ static void readBattery() {
 
 // After power-up, put the radio to sleep and leave its amplifier off until it is wanted.
 static void radioSleep() {
-  pinMode(FEM_POWER, OUTPUT); digitalWrite(FEM_POWER, LOW);
-  pinMode(FEM_ENABLE, OUTPUT); digitalWrite(FEM_ENABLE, LOW);
+  if (HAS_FEM) { pinMode(FEM_POWER, OUTPUT); digitalWrite(FEM_POWER, LOW); pinMode(FEM_ENABLE, OUTPUT); digitalWrite(FEM_ENABLE, LOW); }
   pinMode(LORA_NSS, OUTPUT); digitalWrite(LORA_NSS, HIGH);
   gpio_hold_dis((gpio_num_t)LORA_NSS);
   pinMode(LORA_BUSY, INPUT);
@@ -118,37 +130,50 @@ static void radioSleep() {
   digitalWrite(LORA_NSS, LOW); SPI.transfer(0x84); SPI.transfer(0x00); digitalWrite(LORA_NSS, HIGH);
   SPI.endTransaction(); SPI.end();
   gpio_hold_en((gpio_num_t)LORA_NSS);                // a low NSS would wake it again
-  gpio_hold_en((gpio_num_t)FEM_POWER); gpio_hold_en((gpio_num_t)FEM_ENABLE);
+  if (HAS_FEM) { gpio_hold_en((gpio_num_t)FEM_POWER); gpio_hold_en((gpio_num_t)FEM_ENABLE); }
 }
 
 static SX1262 radio = new Module(LORA_NSS, LORA_DIO1, LORA_RST, LORA_BUSY);
 static volatile bool radioEvent = false;
-static bool radioUp = false, radioMesh = false;      // radioMesh: tuned to MeshCore, receive only
+static bool radioUp = false, radioMesh = false;      // radioMesh: tuned to a mesh, receive only
 static uint8_t wait[PACKET]; static bool waiting = false;  // a packet for another Pebblekin, held until the channel is clear
 static void IRAM_ATTR onRadio() { radioEvent = true; }
+static uint32_t turnAt = 0;
 
-static void radioStart() {
-  digitalWrite(FEM_POWER, HIGH); digitalWrite(FEM_ENABLE, HIGH); digitalWrite(LORA_NSS, HIGH);
-  gpio_hold_dis((gpio_num_t)FEM_POWER); gpio_hold_dis((gpio_num_t)FEM_ENABLE); gpio_hold_dis((gpio_num_t)LORA_NSS);
-  pinMode(FEM_POWER, OUTPUT); pinMode(FEM_ENABLE, OUTPUT);
-  pinMode(FEM_RX_TX, OUTPUT); digitalWrite(FEM_RX_TX, LOW);  // V4.3: low receives, high transmits
-  pinMode(FEM_PA, OUTPUT); digitalWrite(FEM_PA, LOW);        // V4.2: amplifier bypassed, plenty for this
-  delay(2);
-  SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, -1);
-  waiting = false; radioMesh = game.meshOn();
-  int e = radioMesh ? radio.begin(MESH_MHZ, MESH_KHZ, MESH_SF, 5, MESH_SYNC, -9, 32, 1.8, false)
-                    : radio.begin(FREQ_MHZ, WIDTH_KHZ, 10, 5, SYNC_WORD, CHIP_DBM, 12, 1.8, false);
+static void radioTune() {
+  int e;
+  if (!radioMesh) e = radio.begin(FREQ_MHZ, WIDTH_KHZ, 10, 5, SYNC_WORD, CHIP_DBM, 12, 1.8, false);
+  else if (game.tastic) e = radio.begin(TASTIC_MHZ, TASTIC_KHZ, TASTIC_SF, 5, TASTIC_SYNC, -9, 16, 1.8, false);
+  else e = radio.begin(MESH_MHZ, MESH_KHZ, MESH_SF, 5, MESH_SYNC, -9, 32, 1.8, false);
   if (e == RADIOLIB_ERR_NONE && radioMesh) e = radio.setRxBoostedGainMode(true);
   if (e == RADIOLIB_ERR_NONE) e = radio.setDio2AsRfSwitch(true);
   if (e == RADIOLIB_ERR_NONE) { radio.setPacketReceivedAction(onRadio); radioEvent = false; e = radio.startReceive(); }
   if (e != RADIOLIB_ERR_NONE) { game.radioOk = false; Serial.printf("radio error %d\n", e); }
+  turnAt = millis();
+}
+
+static void radioStart() {
+  digitalWrite(LORA_NSS, HIGH); gpio_hold_dis((gpio_num_t)LORA_NSS);
+  if (HAS_FEM) {
+    digitalWrite(FEM_POWER, HIGH); digitalWrite(FEM_ENABLE, HIGH);
+    gpio_hold_dis((gpio_num_t)FEM_POWER); gpio_hold_dis((gpio_num_t)FEM_ENABLE);
+    pinMode(FEM_POWER, OUTPUT); pinMode(FEM_ENABLE, OUTPUT);
+    pinMode(FEM_RX_TX, OUTPUT); digitalWrite(FEM_RX_TX, LOW);  // V4.3: low receives, high transmits
+    pinMode(FEM_PA, OUTPUT); digitalWrite(FEM_PA, LOW);        // V4.2: amplifier bypassed, plenty for this
+  }
+  delay(2);
+  SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, -1);
+  waiting = false; radioMesh = game.meshOn();
+  radioTune();
   radioUp = true;
 }
 static void radioStop() {
   radio.clearPacketReceivedAction(); radio.sleep(); SPI.end();
-  digitalWrite(LORA_NSS, HIGH); digitalWrite(FEM_RX_TX, LOW);
-  digitalWrite(FEM_ENABLE, LOW); digitalWrite(FEM_POWER, LOW);
-  gpio_hold_en((gpio_num_t)LORA_NSS); gpio_hold_en((gpio_num_t)FEM_POWER); gpio_hold_en((gpio_num_t)FEM_ENABLE);
+  digitalWrite(LORA_NSS, HIGH); gpio_hold_en((gpio_num_t)LORA_NSS);
+  if (HAS_FEM) {
+    digitalWrite(FEM_RX_TX, LOW); digitalWrite(FEM_ENABLE, LOW); digitalWrite(FEM_POWER, LOW);
+    gpio_hold_en((gpio_num_t)FEM_POWER); gpio_hold_en((gpio_num_t)FEM_ENABLE);
+  }
   radioUp = waiting = false;
 }
 // Listen first: several quick looks at the channel, so short gaps are not mistaken for silence.
@@ -157,13 +182,16 @@ static bool channelClear() {
   return !radioEvent;
 }
 
-// Hearing MeshCore: read, look, forget. There is no way to send from here.
+// Hearing a mesh: read, look, forget. There is no way to send from here.
 static void meshWork() {
-  if (!radioEvent) return;
+  if (!radioEvent) {
+    if (millis() - turnAt > MESH_TURN_MS) { game.tastic = !game.tastic; radioTune(); }
+    return;
+  }
   radioEvent = false;
   static uint8_t m[256];
   size_t n = radio.getPacketLength();
-  if (n && n < sizeof m && radio.readData(m, n) == RADIOLIB_ERR_NONE) game.gotMesh(m, n);
+  if (n && n < sizeof m && radio.readData(m, n) == RADIOLIB_ERR_NONE) { if (game.tastic) game.gotTastic(m, n); else game.gotMesh(m, n); }
   memset(m, 0, sizeof m);
   radio.startReceive();
 }
@@ -187,9 +215,9 @@ static void radioWork() {
   if (waiting && (int32_t)(millis() - nextTry) >= 0) {
     if (!channelClear()) { nextTry = millis() + 80 + esp_random() % 200; return; }
     waiting = false;                                 // about 0.1 s on air
-    digitalWrite(FEM_RX_TX, HIGH);
+    if (HAS_FEM) digitalWrite(FEM_RX_TX, HIGH);
     radio.transmit(wait, PACKET);
-    digitalWrite(FEM_RX_TX, LOW);
+    if (HAS_FEM) digitalWrite(FEM_RX_TX, LOW);
     radioEvent = false; radio.startReceive();
   }
 }
@@ -200,7 +228,11 @@ static void blink() {
 }
 
 // A connected computer sends a USB frame every millisecond. Stay awake then, so uploads work.
+// A V3 cannot tell, and does not need to: its USB chip resets the board for an upload.
 static bool usbHost() {
+#ifdef HELTEC_V3
+  return false;
+#endif
   uint32_t a = USB_SERIAL_JTAG.fram_num.sof_frame_index; delay(4);
   return a != USB_SERIAL_JTAG.fram_num.sof_frame_index;
 }
